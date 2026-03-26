@@ -1,0 +1,7 @@
+lazy-lock.json
+core
+.last_colorscheme
+.last_projects.json
+vibe.py
+.vibe/*
+.mypy_cache/*
