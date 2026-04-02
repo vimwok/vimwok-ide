@@ -146,6 +146,14 @@ return {
             end
         end
 
+        -- TABLE MODE
+        local function table_mode_status()
+            if vim.b.table_mode_active == 1 then
+                return "⛶ TABLE"
+            end
+            return ""
+        end
+
         -- COPILOT STATUS
         local function copilot_status()
             -- Check if Copilot plugin is loaded
@@ -266,6 +274,7 @@ return {
                     { file_size, color = { fg = "#fab387" } },
                 },
                 lualine_x = {
+                    { table_mode_status, color = { fg = "#f38ba8" } },
                     { selection_info, color = { fg = "#f9e2af" } },
                     { python_venv, color = { fg = "#89b4fa" } },
                     { indent_info, color = { fg = "#a6e3a1" } },

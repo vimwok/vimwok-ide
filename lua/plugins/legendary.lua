@@ -612,6 +612,10 @@ return {
                 end
             end, description = "Document: Toggle Render (Markdown/RST)" },
 
+            -- Markdown tables
+            { "<leader>dm", ":TableModeToggle<CR>", description = "Document: Toggle Table Mode (auto-format)" },
+            { "<leader>da", ":TableModeRealign<CR>", description = "Document: Align Table" },
+
             -- Trailing spaces
             { "<leader>dt", description = "Document: Toggle Trailing Spaces Visibility" },
             { "<leader>dx", description = "Document: Clean Trailing Spaces" },

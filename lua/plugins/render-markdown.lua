@@ -9,7 +9,7 @@ return {
 
     opts = {
         enabled = false,             -- start in raw mode by default
-        render_modes = { "n", "v" }, -- show in normal & visual mode
+        render_modes = { "n", "v", "i", "c" },
         heading = {
             icons = { "󰎥  ", "󰎨  ", "󰎫  ", "󰎲  ", "󰎯  ", "󰎴  " },
             sign = false,
@@ -18,7 +18,7 @@ return {
         code = {
             enabled = true,
             style = "minimal",        -- or "full"
-            width = "block",          -- "window" or "block"
+            width = "full",
         },
         bullet = {
             icons = { "•", "◦", "▪" },
