@@ -100,6 +100,48 @@ sudo apt install clangd
 **Auto-installed by Mason** (no action needed): pyright, ruff, ts_ls, html, cssls,
 emmet_ls, dockerls, yamlls, jsonls, lua_ls, bashls, vue_ls.
 
+### 6. NVimIDE — Desktop Entry (Kitty + Neovim)
+
+Install [Kitty](https://sw.kovidgoyal.net/kitty/) terminal and create a menu launcher:
+
+```bash
+# Install Kitty
+sudo apt install kitty
+
+# Copy Neovim icon to user icon directory
+mkdir -p ~/.local/share/icons/hicolor/128x128/apps
+cp /opt/nvim/share/icons/hicolor/128x128/apps/nvim.png \
+   ~/.local/share/icons/hicolor/128x128/apps/
+
+# Create desktop entry
+cat > ~/.local/share/applications/nvim-kitty.desktop << 'EOF'
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=NVimIDE
+GenericName=Text Editor
+Comment=Professional code editor powered by Neovim
+Exec=kitty -e nvim %F
+Icon=nvim
+Terminal=false
+Categories=Utility;Development;TextEditor;
+StartupNotify=true
+StartupWMClass=kitty
+MimeType=text/plain;text/x-makefile;text/x-c++hdr;text/x-c++src;text/x-chdr;text/x-csrc;text/x-java;text/x-moc;text/x-pascal;text/x-tcl;text/x-tex;application/x-shellscript;text/x-c;text/x-c++;
+Actions=NewWindow;
+
+[Desktop Action NewWindow]
+Name=New Window
+Exec=kitty -e nvim
+OnlyShowIn=Cinnamon;GNOME;KDE;XFCE;Unity;
+EOF
+
+# Update desktop menu
+update-desktop-database ~/.local/share/applications
+```
+
+After this, **NVimIDE** appears in the application menu and can be set as the default text editor.
+
 ---
 
 ## Keybindings
