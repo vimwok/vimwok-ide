@@ -11,28 +11,33 @@ return {
     -- Treesitter for better syntax highlighting.
     {
         "nvim-treesitter/nvim-treesitter",
-        enabled = true,
-        event = { "BufReadPost", "BufNewFile" },
+        branch = "main",
+        lazy = false,
         build = ":TSUpdate",
         config = function()
-            require("nvim-treesitter.configs").setup({
-                ensure_installed = {
-                    "python", "javascript", "typescript", "vue",
-                    "go", "c", "cpp",  "dockerfile", "bash", "markdown",
-                    "gitignore", "htmldjango", "rst",
-                    "lua", "json", "yaml", "html", "css", "scss",
-                },
-                sync_install = false,
-                auto_install = false,
-                highlight = {
-                    enable = true,
-                    additional_vim_regex_highlighting = { "htmldjango" },
-                    disable = {}
-                },
-                indent = {
-                    enable = true,
-                    disable = {}
-                }
+            local parsers = {
+                "python", "javascript", "typescript", "vue",
+                "go", "c", "cpp", "dockerfile", "bash", "markdown",
+                "gitignore", "htmldjango", "rst",
+                "lua", "json", "yaml", "html", "css", "scss",
+            }
+            require("nvim-treesitter").install(parsers)
+
+            -- Enable treesitter highlighting and indentation for all filetypes.
+            vim.api.nvim_create_autocmd("FileType", {
+                callback = function()
+                    if pcall(vim.treesitter.start) then
+                        vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+                    end
+                end,
+            })
+
+            -- Additional regex highlighting for htmldjango.
+            vim.api.nvim_create_autocmd("FileType", {
+                pattern = { "htmldjango" },
+                callback = function()
+                    vim.bo.syntax = "on"
+                end,
             })
         end
     },
