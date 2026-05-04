@@ -102,18 +102,23 @@ emmet_ls, dockerls, yamlls, jsonls, lua_ls, bashls, vue_ls.
 
 ### 6. NVimIDE — Desktop Entry (Kitty + Neovim)
 
-Install [Kitty](https://sw.kovidgoyal.net/kitty/) terminal and create a menu launcher:
+Install [Kitty](https://sw.kovidgoyal.net/kitty/) terminal:
 
 ```bash
-# Install Kitty
 sudo apt install kitty
+```
 
-# Copy Neovim icon to user icon directory
+Copy Neovim icon to user icon directory:
+
+```bash
 mkdir -p ~/.local/share/icons/hicolor/128x128/apps
 cp /opt/nvim/share/icons/hicolor/128x128/apps/nvim.png \
    ~/.local/share/icons/hicolor/128x128/apps/
+```
 
-# Create desktop entry
+Create desktop entry:
+
+```bash
 cat > ~/.local/share/applications/nvim-kitty.desktop << 'EOF'
 [Desktop Entry]
 Version=1.0
@@ -135,8 +140,11 @@ Name=New Window
 Exec=kitty -e nvim
 OnlyShowIn=Cinnamon;GNOME;KDE;XFCE;Unity;
 EOF
+```
 
-# Update desktop menu
+Update desktop menu:
+
+```bash
 update-desktop-database ~/.local/share/applications
 ```
 
