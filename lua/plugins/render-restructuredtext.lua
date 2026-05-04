@@ -2,17 +2,12 @@
 -- Render reStructuredText directly inside Neovim without browser.
 
 return {
-    "nvim-treesitter/nvim-treesitter",
+    name = "render-rst",
+    dir = vim.fn.stdpath("config"),
+    dependencies = { "nvim-treesitter/nvim-treesitter" },
     ft = { "rst", "restructuredtext" },
-    event = "VeryLazy",
 
     config = function()
-        -- Ensure RST parser is installed.
-        require("nvim-treesitter.configs").setup({
-            ensure_installed = { "rst" },
-            highlight = { enable = true },
-        })
-
         -- Virtual-text based inline renderer for .rst files.
         local api = vim.api
         local ns = api.nvim_create_namespace("render_rst")

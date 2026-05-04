@@ -19,7 +19,7 @@ return {
                 ensure_installed = {
                     "python", "javascript", "typescript", "vue",
                     "go", "c", "cpp",  "dockerfile", "bash", "markdown",
-                    "gitignore", "htmldjango",
+                    "gitignore", "htmldjango", "rst",
                     "lua", "json", "yaml", "html", "css", "scss",
                 },
                 sync_install = false,
