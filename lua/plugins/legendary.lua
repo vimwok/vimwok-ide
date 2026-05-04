@@ -764,10 +764,11 @@ return {
                 table.insert(lines, string.format("│ %s %s → %s", group.icon, group.key, group.name))
             end
 
-            table.insert(lines, "├─────────────────────┤")
-            table.insert(lines, "│ ? - Browse by group  │")
-            table.insert(lines, "│ Esc - Close          │")
-            table.insert(lines, "╰─────────────────────╯")
+            table.insert(lines, "├─────────────────────────┤")
+            table.insert(lines, "│ Space - All keybindings  │")
+            table.insert(lines, "│ ?     - Browse by group  │")
+            table.insert(lines, "│ Esc   - Close            │")
+            table.insert(lines, "╰─────────────────────────╯")
 
             local buf = vim.api.nvim_create_buf(false, true)
             vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -796,6 +797,13 @@ return {
             if char == string.byte("?") then
                 vim.schedule(function()
                     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<leader>?", true, false, true), "m", false)
+                end)
+                return
+            end
+
+            if char == string.byte(" ") then
+                vim.schedule(function()
+                    require("legendary").find()
                 end)
                 return
             end

@@ -100,44 +100,91 @@ sudo apt install clangd
 **Auto-installed by Mason** (no action needed): pyright, ruff, ts_ls, html, cssls,
 emmet_ls, dockerls, yamlls, jsonls, lua_ls, bashls, vue_ls.
 
-### 6. NVimIDE — Desktop Entry (Kitty + Neovim)
+### 6. NVimIDE — Desktop Entry (Alacritty + Neovim)
 
-Install [Kitty](https://sw.kovidgoyal.net/kitty/) terminal:
+Install [Alacritty](https://alacritty.org/) terminal:
 
 ```bash
-sudo apt install kitty
+sudo apt install alacritty
+```
+
+Configure font (Nerd Fonts are already installed in step 2):
+
+```bash
+mkdir -p ~/.config/alacritty
+cat > ~/.config/alacritty/alacritty.toml << 'EOF'
+[font]
+size = 13.0
+
+[font.normal]
+family = "UbuntuMono Nerd Font"
+style = "Regular"
+
+[font.bold]
+family = "UbuntuMono Nerd Font"
+style = "Bold"
+
+[font.italic]
+family = "UbuntuMono Nerd Font"
+style = "Italic"
+
+[font.bold_italic]
+family = "UbuntuMono Nerd Font"
+style = "Bold Italic"
+EOF
+```
+
+> `startup_mode = "Maximized"` is a [known bug](https://github.com/alacritty/alacritty/issues/5920) in Alacritty on X11 — use the wrapper script below instead.
+
+Create a wrapper that launches Alacritty and maximizes the window via `wmctrl`:
+
+```bash
+mkdir -p ~/.local/bin
+cat > ~/.local/bin/nvim-ide << 'EOF'
+#!/bin/bash
+alacritty --class NVimIDE -e nvim "$@" &
+PID=$!
+for i in {1..20}; do
+    WIN=$(wmctrl -lp | awk -v p=$PID '$3==p {print $1; exit}')
+    [ -n "$WIN" ] && break
+    sleep 0.1
+done
+[ -n "$WIN" ] && wmctrl -i -b add,maximized_vert,maximized_horz -r "$WIN"
+EOF
+chmod +x ~/.local/bin/nvim-ide
 ```
 
 Copy Neovim icon to user icon directory:
 
 ```bash
-mkdir -p ~/.local/share/icons/hicolor/128x128/apps
-cp /opt/nvim/share/icons/hicolor/128x128/apps/nvim.png \
-   ~/.local/share/icons/hicolor/128x128/apps/
+mkdir -p ~/.local/share/icons/hicolor/128x128/apps && \
+  cp /opt/nvim/share/icons/hicolor/128x128/apps/nvim.png \
+     ~/.local/share/icons/hicolor/128x128/apps/
 ```
 
 Create desktop entry:
 
 ```bash
-cat > ~/.local/share/applications/nvim-kitty.desktop << 'EOF'
+mkdir -p ~/.local/share/applications
+cat > ~/.local/share/applications/nvim-ide.desktop << 'EOF'
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=NVimIDE
 GenericName=Text Editor
 Comment=Professional code editor powered by Neovim
-Exec=kitty -e nvim %F
+Exec=/home/vals/.local/bin/nvim-ide %F
 Icon=nvim
 Terminal=false
 Categories=Utility;Development;TextEditor;
 StartupNotify=true
-StartupWMClass=kitty
+StartupWMClass=NVimIDE
 MimeType=text/plain;text/x-makefile;text/x-c++hdr;text/x-c++src;text/x-chdr;text/x-csrc;text/x-java;text/x-moc;text/x-pascal;text/x-tcl;text/x-tex;application/x-shellscript;text/x-c;text/x-c++;
 Actions=NewWindow;
 
 [Desktop Action NewWindow]
 Name=New Window
-Exec=kitty -e nvim
+Exec=/home/vals/.local/bin/nvim-ide
 OnlyShowIn=Cinnamon;GNOME;KDE;XFCE;Unity;
 EOF
 ```
