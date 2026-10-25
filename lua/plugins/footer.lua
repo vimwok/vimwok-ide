@@ -3,6 +3,7 @@
 
 return {
     "nvim-lualine/lualine.nvim",
+    event = "VeryLazy",
     dependencies = {
         "nvim-tree/nvim-web-devicons",
         -- Optional, but enables zero-shell git info:
@@ -10,6 +11,13 @@ return {
     },
     config = function()
         local lualine = require("lualine")
+        local function color(group, mocha)
+            return function()
+                local fg = vim.g.colors_name == "catppuccin-mocha" and mocha
+                    or vim.api.nvim_get_hl(0, { name = group, link = false }).fg
+                return { fg = type(fg) == "number" and string.format("#%06x", fg) or fg }
+            end
+        end
 
         -- ICONS
         local icons = {
@@ -85,8 +93,8 @@ return {
         local function selection_info()
             local m = vim.fn.mode()
             if m ~= "v" and m ~= "V" and m ~= "\22" then return "" end
-            local s = vim.fn.getpos("'<")
-            local e = vim.fn.getpos("'>")
+            local s = vim.fn.getpos("v")
+            local e = vim.fn.getpos(".")
             if m == "v" then
                 if s[2] == e[2] then
                     local n = math.abs(e[3] - s[3]) + 1
@@ -107,11 +115,8 @@ return {
 
         -- FILE SIZE
         local function file_size()
-            local p = vim.fn.expand("%:p")
-            if p == "" then return "" end
-            local st = vim.uv.fs_stat(p)
-            if not st or not st.size then return "" end
-            local sz = st.size
+            if vim.bo.buftype ~= "" then return "" end
+            local sz = vim.api.nvim_buf_get_offset(0, vim.api.nvim_buf_line_count(0))
             if sz < 1024 then return sz .. "B" end
             if sz < 1048576 then
                 return string.format("%.1fK", sz / 1024)
@@ -121,18 +126,9 @@ return {
 
         -- PYTHON VENV
         local function python_venv()
-            local v = vim.fn.getenv("VIRTUAL_ENV")
-            if v and v ~= "" and v ~= vim.NIL then
-                return icons.python .. " " ..
-                    vim.fn.fnamemodify(v, ":t")
-            end
-            if vim.fn.isdirectory(".venv") == 1 then
-                return icons.python .. " .venv"
-            end
-            if vim.fn.isdirectory("venv") == 1 then
-                return icons.python .. " venv"
-            end
-            return ""
+            if vim.bo.filetype ~= "python" then return "" end
+            local venv = require("config.python-venv").get_current_venv()
+            return venv and venv.name or ""
         end
 
         -- INDENT INFO
@@ -144,14 +140,6 @@ return {
             else
                 return icons.tab .. " " .. size .. " "
             end
-        end
-
-        -- TABLE MODE
-        local function table_mode_status()
-            if vim.b.table_mode_active == 1 then
-                return "⛶ TABLE"
-            end
-            return ""
         end
 
         -- COPILOT STATUS
@@ -174,22 +162,6 @@ return {
                 return ""  -- Don't show when disabled (clean UI)
             end
         end
-
-        -- -- LOCATION
-        -- local function loc_fmt(_)
-        --     local l = vim.fn.line(".")
-        --     local l_length = vim.fn.line("$")
-
-        --     local c = vim.fn.col(".")
-        --     local line_text = vim.fn.getline(".") or ""
-        --     local c_length = string.len(line_text)
-        --     -- return icons.col .. "" .. c .. "/" .. c_length .. "  " .. icons.line .. "" .. l .. "/" .. l_length
-        --     local cl_prefix = "%#Comment# %*"
-        --     local col_part = icons.col .. c .. "%#Comment#/" .. c_length .. "%*"
-        --     local line_part = icons.line .. l .. "%#Comment#/" .. l_length .. "%*"
-
-        --     return cl_prefix .. col_part .. "  " .. line_part
-        -- end
 
         -- LOCATION with dynamic zero-padding
         local function loc_fmt(_)
@@ -255,7 +227,7 @@ return {
                     {
                         git_branch_with_status,
                         icon = "",
-                        color = { fg = "#a6e3a1" },
+                        color = color("DiagnosticOk", "#a6e3a1"),
                     },
                 },
                 lualine_c = {
@@ -271,20 +243,19 @@ return {
                             newfile = " " .. icons.new,
                         },
                     },
-                    { file_size, color = { fg = "#fab387" } },
+                    { file_size, color = color("Number", "#fab387") },
                 },
                 lualine_x = {
-                    { table_mode_status, color = { fg = "#f38ba8" } },
-                    { selection_info, color = { fg = "#f9e2af" } },
-                    { python_venv, color = { fg = "#89b4fa" } },
-                    { indent_info, color = { fg = "#a6e3a1" } },
+                    { selection_info, color = color("DiagnosticWarn", "#f9e2af") },
+                    { python_venv, color = color("Function", "#89b4fa") },
+                    { indent_info, color = color("DiagnosticOk", "#a6e3a1") },
                     {
                         copilot_status,
                         color = function()
                             if vim.g.copilot_enabled == 1 then
-                                return { fg = "#50fa7b" }  -- Green when enabled
+                                return color("DiagnosticOk", "#50fa7b")()  -- Green when enabled
                             else
-                                return { fg = "#6272a4" }  -- Gray when disabled
+                                return color("Comment", "#6272a4")()  -- Gray when disabled
                             end
                         end,
                     },
@@ -300,7 +271,7 @@ return {
                         },
                         update_in_insert = false,
                     },
-                    { lsp_status, color = { fg = "#cba6f7" } },
+                    { lsp_status, color = color("Type", "#cba6f7") },
                     { "encoding" },
                     { "fileformat" },
                     { "filetype" },
@@ -321,7 +292,7 @@ return {
             tabline = {},
             winbar = {},
             inactive_winbar = {},
-            extensions = { "nvim-tree", "toggleterm", "mason" },
+            extensions = { "nvim-tree", "mason" },
         })
     end,
 }

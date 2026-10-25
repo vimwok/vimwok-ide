@@ -3,6 +3,7 @@
 
 return {
     "stevearc/aerial.nvim",
+    cmd = { "AerialToggle", "AerialNavToggle", "AerialOpen", "AerialNext", "AerialPrev" },
     dependencies = {
         "nvim-treesitter/nvim-treesitter",
         "nvim-tree/nvim-web-devicons"
@@ -10,7 +11,7 @@ return {
     config = function()
         require("aerial").setup({
             -- Priority list of backends
-            backends = {"treesitter", "lsp", "markdown", "man"},
+            backends = {"lsp", "treesitter", "markdown", "man"},
 
             layout = {
                 max_width = {40, 0.2},
@@ -58,8 +59,9 @@ return {
                 ["zR"] = "actions.tree_open_all",
                 ["zm"] = "actions.tree_decrease_fold_level",
                 ["zM"] = "actions.tree_close_all",
-                ["zx"] = "actions.tree_sync_folds",
-                ["zX"] = "actions.tree_sync_folds",
+                -- Source folds are managed by nvim-ufo rather than Aerial.
+                ["zx"] = false,
+                ["zX"] = false,
             },
 
             lazy_load = true,
@@ -132,13 +134,6 @@ return {
 
             nerd_font = "auto",
 
-            on_attach = function(bufnr)
-                vim.keymap.set("n", "{", "<cmd>AerialPrev<CR>",
-                    {buffer = bufnr})
-                vim.keymap.set("n", "}", "<cmd>AerialNext<CR>",
-                    {buffer = bufnr})
-            end,
-
             open_automatic = false,
 
             post_jump_cmd = "normal! zz",
@@ -168,7 +163,7 @@ return {
             },
 
             lsp = {
-                diagnostics_trigger_update = true,
+                diagnostics_trigger_update = false,
                 update_when_errors = true,
                 update_delay = 300,
             },
@@ -182,18 +177,5 @@ return {
             },
         })
 
-        -- Keymaps
-        vim.keymap.set("n", "<leader>aa", "<cmd>AerialToggle!<CR>",
-            {desc = "Outline: Toggle Aerial Sidebar"})
-
-        vim.keymap.set("n", "<leader>aA", "<cmd>AerialNavToggle<CR>",
-            {desc = "Outline: Toggle Aerial Navigator"})
-
-        -- Use with Telescope
-        vim.keymap.set("n", "<leader>af", "<cmd>Telescope aerial<CR>",
-            {desc = "Outline: Find Symbols (Aerial Telescope)"})
-
-        -- Load Telescope extension
-        pcall(require("telescope").load_extension, "aerial")
     end,
 }

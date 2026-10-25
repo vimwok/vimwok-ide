@@ -7,12 +7,11 @@ return {
     "kevinhwang91/nvim-ufo",
     dependencies = {
         "kevinhwang91/promise-async",
-        "neovim/nvim-lspconfig"
     },
-    event = "VeryLazy",
+    event = { "BufReadPost", "BufNewFile" },
     opts = {
         provider_selector = function(bufnr, filetype, buftype)
-            if filetype == "dashboard"
+            if require("config.performance").is_large(bufnr) or filetype == "dashboard"
             or filetype == "NvimTree"
             or filetype == "neo-tree"
             or buftype ~= "" then
@@ -21,9 +20,6 @@ return {
             return {"treesitter", "indent"}
         end,
         open_fold_hl_timeout = 150,
-        close_fold_kinds_for_ft = {
-            default = {"imports", "comment"}
-        },
         preview = {
             win_config = {
                 border = {"", "─", "", "", "", "─", "", ""},
@@ -90,7 +86,7 @@ return {
         vim.opt.foldlevel = 99
         vim.opt.foldlevelstart = 99
         vim.opt.foldenable = true
-        vim.opt.foldmethod = "indent" -- or "expr"
+        vim.opt.foldmethod = "manual"
 
         -- Custom fold icons: »/◈/◉ for closed, ⌄/◇/◌ for open.
         vim.opt.fillchars = {
@@ -104,72 +100,21 @@ return {
         -- Setup nvim-ufo.
         require("ufo").setup(opts)
 
-        -- Keymaps for folding.
-        vim.keymap.set("n", "zR", require("ufo").openAllFolds,
-            {desc = "Fold: Open All"})
-        vim.keymap.set("n", "zM", require("ufo").closeAllFolds,
-            {desc = "Fold: Close All"})
-        vim.keymap.set("n", "zr", require("ufo").openFoldsExceptKinds,
-            {desc = "Fold: Open Except Kinds"})
-        vim.keymap.set("n", "zm", require("ufo").closeFoldsWith,
-            {desc = "Fold: Close With"})
-        vim.keymap.set("n", "zp", function()
-            local winid = require("ufo").peekFoldedLinesUnderCursor()
-            if not winid then
-                vim.lsp.buf.hover()
+        local function highlights()
+            local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
+            local comment = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
+            local ok = vim.api.nvim_get_hl(0, { name = "DiagnosticOk", link = false })
+            local mocha = vim.g.colors_name == "catppuccin-mocha"
+            vim.api.nvim_set_hl(0, "Folded", { fg = mocha and "#a9b1d6" or normal.fg,
+                sp = comment.fg, italic = true, underline = true })
+            for _, name in ipairs({ "FoldedPrefix", "FoldedSuffix" }) do
+                vim.api.nvim_set_hl(0, name, { fg = mocha and "#a6e3a1" or ok.fg, bg = normal.bg, bold = true })
             end
-        end, {desc = "Fold: Peek or Hover"})
-
-        -- Highlight customization for better visual appearance.
-        -- Folded text.
-        vim.api.nvim_set_hl(0, "Folded", {
-            fg = "#a9b1d6", -- "#6c7086",
-            sp = "#45475a",
-            bg = "NONE",
-            italic = true,
-            underline = true
+        end
+        vim.api.nvim_create_autocmd("ColorScheme", {
+            group = vim.api.nvim_create_augroup("FoldHighlights", { clear = true }), callback = highlights,
         })
+        highlights()
 
-        -- Prefix.
-        vim.api.nvim_set_hl(0, "FoldedPrefix", {
-            fg = "#a6e3a1", -- "#89b4fa",
-            bg = "#1e1e2e",
-            bold = true
-        })
-
-        -- Suffix.
-        vim.api.nvim_set_hl(0, "FoldedSuffix", {
-            fg = "#a6e3a1",
-            bg = "#1e1e2e",
-            bold = true
-        })
-
-        -- Hide fold column on special buffers (like Dashboard).
-        local fold_exclude_group = vim.api.nvim_create_augroup(
-            "FoldColumnExclude",
-            {clear = true}
-        )
-
-        vim.api.nvim_create_autocmd(
-            {"BufEnter", "BufWinEnter", "FileType"},
-            {
-                group = fold_exclude_group,
-                callback = function()
-                    local buftype = vim.bo.buftype
-                    local filetype = vim.bo.filetype
-
-                    -- Exclude special buffers
-                    if buftype ~= "" or
-                       filetype == "dashboard" or
-                       filetype == "NvimTree" or
-                       filetype == "neo-tree" or
-                       filetype == "help" then
-                        vim.wo.foldcolumn = "0"
-                    else
-                        vim.wo.foldcolumn = foldColumn
-                    end
-                end
-            }
-        )
-    end
+    end,
 }

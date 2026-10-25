@@ -1,585 +1,251 @@
--- ~/.config/nvim/lua/config/keymaps.lua
--- Centralized keymaps configuration with clean structure and no duplicates.
-
+-- Single source for global mappings, the command palette and the key reference.
 local M = {}
-local safe_save = require("config.safe-save")
+M.groups = {
+    b = "Buffers / explorer", c = "Code / language", d = "Document / formatting",
+    e = "Editing", f = "Find / replace", g = "Git", o = "Options / tools",
+    r = "Run / terminal", t = "Tabs", u = "Interface", w = "Workspaces / sessions",
+    x = "Checks / diagnostics",
+}
+M.groups_uk = {
+    b = "Буфери / дерево файлів", c = "Код / мовні інструменти", d = "Документ / форматування",
+    e = "Редагування", f = "Пошук / заміна", g = "Git", o = "Параметри / інструменти",
+    r = "Запуск / термінал", t = "Вкладки", u = "Інтерфейс", w = "Робочі простори / сесії",
+    x = "Перевірки / діагностика",
+}
 
--- Delete buffers that are not visible in any tab.
-local function cleanup_orphan_buffers(force)
-    force = force or false
-
-    -- Collect all buffers visible across tabs.
-    local visible = {}
-    for tab = 1, vim.fn.tabpagenr("$") do
-        local bufs = vim.fn.tabpagebuflist(tab)
-        for _, b in ipairs(bufs) do
-            visible[b] = true
+local function command(cmd) return "<Cmd>" .. cmd .. "<CR>" end
+local function call(module, method, ...)
+    local args = { ... }
+    return function() return require(module)[method](unpack(args)) end
+end
+local function telescope(method, opts)
+    return function() require("telescope.builtin")[method](opts or {}) end
+end
+local function tree_history()
+    require("lazy").load({ plugins = { "nvim-tree.lua" } })
+    _G.NvimTreeHistory.show_history()
+end
+local function git_hunk(action)
+    return function()
+        local mode = vim.fn.mode()
+        local range
+        if mode == "v" or mode == "V" then
+            local a, b = vim.fn.line("v"), vim.fn.line(".")
+            range = { math.min(a, b), math.max(a, b) }
         end
-    end
-
-    for _, b in ipairs(vim.api.nvim_list_bufs()) do
-        if vim.fn.buflisted(b) == 1 and not visible[b] then
-            local name = vim.fn.bufname(b)
-            local bt = vim.bo[b].buftype
-            local ft = vim.bo[b].filetype
-
-            -- Skip special/utility buffers.
-            local skip = bt ~= "" or name == ""
-            skip = skip or ft == "dashboard" or ft == "help"
-            skip = skip or ft == "NvimTree" or ft == "neo-tree" or ft == "oil"
-            skip = skip or name:match("toggleterm") or name:match("^term://")
-
-            if not skip then
-                if not vim.bo[b].modified or force then
-                    pcall(vim.api.nvim_buf_delete, b, {force = force})
-                end
-            end
-        end
+        require("gitsigns")[action](range)
     end
 end
-
--- Autoclean orphan buffers whenever a tab is closed.
-local orphan_clean_group = vim.api.nvim_create_augroup(
-    "OrphanBufferCleanup",
-    { clear = true }
-)
-
-vim.api.nvim_create_autocmd(
-    "TabClosed",
-    {
-        group = orphan_clean_group,
-        callback = function()
-            -- Defer to ensure tab state is updated before cleaning.
-            vim.schedule(function()
-                pcall(cleanup_orphan_buffers, false)
-            end)
-        end
-    }
-)
-
--- Smart tab close function with Dashboard support.
-local function smart_tab_close()
-    local total_tabs = vim.fn.tabpagenr("$")
-    local current_buf = vim.api.nvim_get_current_buf()
-    local filetype = vim.bo[current_buf].filetype
-
-    if total_tabs == 1 then
-        if filetype == "dashboard" then
-            vim.cmd("qa")
-        else
-            vim.cmd("Dashboard")
-            cleanup_orphan_buffers(false)
-        end
+local function render()
+    if require("config.performance").is_large(0) then
+        vim.notify("Rendering is disabled for large files", vim.log.levels.WARN)
+    elseif vim.bo.filetype == "markdown" then
+        require("lazy").load({ plugins = { "render-markdown.nvim" } })
+        require("render-markdown").buf_toggle()
+    elseif vim.bo.filetype == "rst" then
+        require("config.rst").toggle()
     else
-        vim.cmd("tabclose")
-        cleanup_orphan_buffers(false)
+        vim.notify("Rendering is available for Markdown and RST")
     end
 end
 
--- Force close tab (with !).
-local function force_close_tab()
-    local total_tabs = vim.fn.tabpagenr("$")
-
-    if total_tabs == 1 then
-        vim.cmd("Dashboard")
-        cleanup_orphan_buffers(true)
-    else
-        vim.cmd("tabclose!")
-        cleanup_orphan_buffers(true)
-    end
+local function move_selection(direction)
+    local first, last = vim.fn.line("v"), vim.fn.line(".")
+    first, last = math.min(first, last), math.max(first, last)
+    if (direction > 0 and last == vim.api.nvim_buf_line_count(0)) or (direction < 0 and first == 1) then return end
+    vim.cmd.normal({ args = { "\027" }, bang = true })
+    vim.cmd(string.format("%d,%dmove %d", first, last, direction > 0 and last + 1 or first - 2))
+    vim.cmd("normal! gv=gv")
 end
 
--- Close all saved tabs and return to Dashboard.
-local function close_saved_tabs()
-    local total_tabs = vim.fn.tabpagenr("$")
-    local modified_tabs = 0
-    local tabs_to_close = {}
-
-    -- Identify which tabs to close.
-    for tab_nr = 1, total_tabs do
-        local buflist = vim.fn.tabpagebuflist(tab_nr)
-        local has_modified = false
-
-        -- Check if any buffer in this tab is modified.
-        for _, buf in ipairs(buflist) do
-            if vim.bo[buf].modified then
-                has_modified = true
-                break
-            end
-        end
-
-        if has_modified then
-            modified_tabs = modified_tabs + 1
-        else
-            -- Mark for closing.
-            table.insert(tabs_to_close, tab_nr)
+function M.palette(group)
+    local entries = {}
+    for _, entry in ipairs(M.entries) do
+        -- The palette opens in Normal mode; visual-only actions stay on their keys.
+        local modes = type(entry[4]) == "table" and entry[4] or { entry[4] or "n" }
+        if vim.tbl_contains(modes, "n") and (not group or entry[1]:sub(1, 9) == "<leader>" .. group) then
+            entries[#entries + 1] = entry
         end
     end
-
-    -- If nothing to close.
-    if #tabs_to_close == 0 then
-        vim.notify(
-            string.format(
-                "All %d tabs have unsaved changes. Nothing to close.",
-                modified_tabs
-            ),
-            vim.log.levels.WARN
-        )
-        return
-    end
-
-    -- If ALL tabs are saved - show Dashboard first, then close all.
-    if #tabs_to_close == total_tabs then
-        vim.cmd("Dashboard")
-        cleanup_orphan_buffers(false)
-
-        vim.notify(
-            string.format(
-                "All %d tabs closed. Dashboard opened.",
-                #tabs_to_close
-            ),
-            vim.log.levels.INFO
-        )
-        return
-    end
-
-    -- Some tabs have unsaved changes - close only saved tabs.
-    local closed_count = 0
-    for i = #tabs_to_close, 1, -1 do
-        local tab_nr = tabs_to_close[i]
-        vim.cmd(tab_nr .. "tabclose")
-        closed_count = closed_count + 1
-    end
-
-    vim.notify(
-        string.format(
-            "Closed %d saved tabs. %d tabs with unsaved changes remain.",
-            closed_count,
-            modified_tabs
-        ),
-        vim.log.levels.WARN
-    )
+    vim.ui.select(entries, { prompt = group and M.groups[group] or "Commands",
+        format_item = function(entry) return entry[1] .. "  " .. entry[3] end }, function(entry)
+        if not entry then return end
+        -- Replay the English mapping; langremap is off so its output stays literal.
+        vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(entry[1], true, false, true), "m", false)
+    end)
 end
 
--- Setup conditional abbreviations for command line.
-local function setup_conditional_abbreviations()
-    vim.api.nvim_create_autocmd(
-        {"BufEnter", "FileType"},
-        {
-            callback = function()
-                local filetype = vim.bo.filetype
-
-                if filetype == "dashboard" then
-                    -- In Dashboard - remove abbreviations, allow native :q behavior.
-                    pcall(vim.cmd, "cunabbrev q")
-                    pcall(vim.cmd, "cunabbrev wq")
-                    pcall(vim.cmd, "cunabbrev WQ")
-                else
-                    -- In normal files - set up buffer-local abbreviations.
-                    vim.cmd("cabbrev <buffer> q Q")
-                    vim.cmd("cabbrev <buffer> wq Wq")
-                    vim.cmd("cabbrev <buffer> WQ Wq")
-                end
-            end
-        }
-    )
+function M.browse()
+    local groups = vim.tbl_keys(M.groups)
+    table.sort(groups)
+    vim.ui.select(groups, { prompt = "Key groups", format_item = function(key)
+        return "<leader>" .. key .. "  " .. M.groups[key]
+    end }, function(key) if key then M.palette(key) end end)
 end
+
+M.entries = {
+    { "<leader><leader>", function() M.palette() end, "Search commands", uk = "Пошук команд" },
+    { "<leader>?", function() M.browse() end, "Browse key groups", uk = "Переглянути групи клавіш" },
+    { "<leader>h", call("config.keymap-help", "open"), "Keyboard reference", uk = "Довідка з комбінацій клавіш" },
+    { "<leader>:", telescope("commands"), "Search Ex commands", uk = "Пошук Ex-команд" },
+    { "<leader>bb", call("config.buffer-list", "open"), "Find buffer", uk = "Знайти буфер" },
+    { "<leader>bl", call("config.buffer-list", "open"), "Open file list", uk = "Список відкритих файлів" },
+    { "<leader>bn", command("bnext"), "Next buffer", uk = "Наступний буфер" },
+    { "<leader>bp", command("bprevious"), "Previous buffer", uk = "Попередній буфер" },
+    { "<leader>bd", command("confirm bdelete"), "Delete buffer", uk = "Закрити буфер" },
+    { "<leader>be", command("NvimTreeModal"), "File explorer", uk = "Дерево файлів" },
+    { "<leader>bh", tree_history, "Project history", uk = "Історія проєктів" },
+    { "<leader>ca", call("vim.lsp.buf", "code_action"), "Code action", { "n", "x" }, uk = "Дія над кодом" },
+    { "<leader>cr", call("vim.lsp.buf", "rename"), "Rename symbol", uk = "Перейменувати символ" },
+    { "<leader>cd", call("config.lsp", "jump", "definition"), "Go to definition in tab", uk = "Перейти до визначення у вкладці" },
+    { "<leader>cD", call("config.lsp", "jump", "declaration"), "Go to declaration in tab", uk = "Перейти до оголошення у вкладці" },
+    { "<leader>ci", call("config.lsp", "jump", "implementation"), "Go to implementation in tab", uk = "Перейти до реалізації у вкладці" },
+    { "<leader>ct", call("config.lsp", "jump", "type_definition"), "Go to type definition in tab", uk = "Перейти до визначення типу у вкладці" },
+    { "<leader>ch", function() vim.lsp.buf.signature_help({ border = "rounded" }) end, "Signature help", uk = "Підказка параметрів функції" },
+    { "<leader>cs", command("CodeInspector"), "Document symbols", uk = "Символи документа" },
+    { "<leader>cS", command("CodeInspectorGrouped"), "Grouped document symbols", uk = "Згруповані символи документа" },
+    { "<leader>cw", telescope("lsp_workspace_symbols"), "Workspace symbols", uk = "Символи робочого простору" },
+    { "<leader>co", command("AerialToggle!"), "Toggle code outline", uk = "Показати / сховати структуру коду" },
+    { "<leader>cO", command("AerialNavToggle"), "Outline navigation", uk = "Навігація структурою коду" },
+    { "<leader>cva", command("VenvActivate"), "Detect Python environment", uk = "Визначити віртуальне середовище Python" },
+    { "<leader>cvc", command("VenvSelect"), "Select Python environment", uk = "Вибрати віртуальне середовище Python" },
+    { "<leader>cvd", command("VenvDeactivate"), "Use system Python", uk = "Використовувати системний Python" },
+    { "<leader>cvs", command("VenvStatus"), "Python environment status", uk = "Стан середовища Python" },
+    { "<leader>cvf", command("VenvFind"), "Refresh Python environment", uk = "Оновити середовище Python" },
+    { "<leader>cpt", command("CopilotToggle"), "Toggle Copilot", uk = "Увімкнути / вимкнути Copilot" },
+    { "<leader>cps", command("Copilot status"), "Copilot status", uk = "Стан Copilot" },
+    { "<leader>cpa", command("Copilot setup"), "Copilot setup", uk = "Налаштувати Copilot" },
+    { "<leader>cpx", command("Copilot signout"), "Copilot sign out", uk = "Вийти з облікового запису Copilot" },
+    { "<leader>df", call("config.formatting", "format"), "Format document", uk = "Форматувати документ" },
+    { "<leader>di", call("config.formatting", "format", { only = "isort" }), "Sort Python imports", uk = "Впорядкувати імпорти Python" },
+    { "<leader>db", call("config.formatting", "format", { only = "black" }), "Format Python with Black", uk = "Форматувати Python через Black" },
+    { "<leader>ds", command("FormatToggle"), "Toggle format on save", uk = "Увімкнути / вимкнути форматування при збереженні" },
+    { "<leader>dx", call("config.formatting", "trim"), "Trim trailing whitespace", uk = "Видалити пробіли наприкінці рядків" },
+    { "<leader>d2", command("Indent2"), "Use two-space indentation", uk = "Відступ двома пробілами" },
+    { "<leader>d4", command("Indent4"), "Use four-space indentation", uk = "Відступ чотирма пробілами" },
+    { "<leader>dt", command("IndentTab"), "Use tab indentation", uk = "Відступ табуляцією" },
+    { "<leader>dS", command("TabsToSpaces"), "Convert tabs to spaces", uk = "Перетворити табуляцію на пробіли" },
+    { "<leader>dT", command("SpacesToTabs"), "Convert spaces to tabs", uk = "Перетворити пробіли на табуляцію" },
+    { "<leader>dI", command("IndentInfo"), "Show indentation settings", uk = "Показати налаштування відступів" },
+    { "<leader>dr", render, "Toggle Markdown / RST rendering", uk = "Увімкнути / вимкнути оформлення Markdown / RST" },
+    { "<leader>ed", '"_d', "Delete without yanking", { "n", "x" }, uk = "Видалити без копіювання" },
+    { "<leader>ec", '"_c', "Change without yanking", { "n", "x" }, uk = "Замінити без копіювання" },
+    { "<leader>ey", '"+y', "Yank to system clipboard", { "n", "x" }, uk = "Копіювати до системного буфера обміну" },
+    { "<leader>ep", '"+p', "Paste system clipboard", { "n", "x" }, uk = "Вставити із системного буфера обміну" },
+    { "<leader>ea", '<Cmd>%yank +<CR>', "Yank entire document", uk = "Копіювати весь документ до буфера обміну" },
+    { "<leader>eu", command("UndotreeToggle"), "Undo history", uk = "Історія скасування змін" },
+    { "<leader>ej", function() move_selection(1) end, "Move selection down", "x", uk = "Перемістити виділення вниз" },
+    { "<leader>ek", function() move_selection(-1) end, "Move selection up", "x", uk = "Перемістити виділення вгору" },
+    { "<leader>ff", telescope("find_files"), "Find files", uk = "Знайти файли" },
+    { "<leader>fg", telescope("live_grep"), "Search project text", uk = "Пошук тексту в проєкті" },
+    { "<leader>fG", telescope("live_grep", { vimgrep_arguments = require("config.search").grep_args(true) }), "Search including ignored files", uk = "Пошук тексту включно з ігнорованими файлами" },
+    { "<leader>fo", telescope("oldfiles"), "Recent files", uk = "Нещодавні файли" },
+    { "<leader>fh", telescope("help_tags"), "Find help", uk = "Знайти довідку Neovim" },
+    { "<leader>fs", call("config.buffer-search", "open", false), "Find text in current file", uk = "Знайти текст у поточному файлі" },
+    { "<leader>fc", call("config.buffer-search", "open", true), "Replace text in current file", uk = "Замінити текст у поточному файлі" },
+    { "<leader>fr", call("config.replace", "search", false), "Find and replace in project", uk = "Знайти й замінити в проєкті" },
+    { "<leader>fR", call("config.replace", "search", true), "Find and replace including ignored files", uk = "Знайти й замінити включно з ігнорованими файлами" },
+    { "<leader>fw", call("config.replace", "word"), "Replace current word in project", uk = "Замінити поточне слово в проєкті" },
+    { "<leader>fj", call("flash", "jump"), "Flash jump", { "n", "x", "o" }, uk = "Швидкий перехід Flash" },
+    { "<leader>fJ", call("flash", "treesitter"), "Flash syntax selection", { "n", "x", "o" }, uk = "Виділити синтаксичний об’єкт через Flash" },
+    { "<leader>gs", git_hunk("stage_hunk"), "Stage Git hunk", { "n", "x" }, uk = "Додати фрагмент змін до індексу Git" },
+    { "<leader>gr", git_hunk("reset_hunk"), "Reset Git hunk", { "n", "x" }, uk = "Скинути фрагмент змін Git" },
+    { "<leader>gp", call("gitsigns", "preview_hunk"), "Preview Git hunk", uk = "Переглянути фрагмент змін Git" },
+    { "<leader>gb", call("gitsigns", "blame_line", { full = true }), "Blame current line", uk = "Показати автора поточного рядка" },
+    { "<leader>gd", call("gitsigns", "diffthis"), "Diff current file", uk = "Показати зміни поточного файлу" },
+    { "<leader>gt", call("gitsigns", "toggle_current_line_blame"), "Toggle line blame", uk = "Показати / сховати автора рядка" },
+    { "<leader>ol", command("Lazy"), "Plugin manager", uk = "Менеджер плагінів" },
+    { "<leader>om", command("Mason"), "Language tool manager", uk = "Менеджер мовних інструментів" },
+    { "<leader>oc", function() require("config.nvim-tabs").open(vim.fn.stdpath("config") .. "/init.lua") end, "Open editor configuration", uk = "Відкрити налаштування редактора" },
+    { "<leader>rf", call("config.terminal", "toggle", "float"), "Floating terminal", uk = "Термінал у плавучому вікні" },
+    { "<leader>rh", call("config.terminal", "toggle", "horizontal"), "Horizontal terminal", uk = "Термінал у горизонтальному розділенні" },
+    { "<leader>rv", call("config.terminal", "toggle", "vertical"), "Vertical terminal", uk = "Термінал у вертикальному розділенні" },
+    { "<leader>rp", call("config.terminal", "run", "python"), "Python REPL", uk = "Інтерактивна консоль Python" },
+    { "<leader>rn", call("config.terminal", "run", "node"), "Node REPL", uk = "Інтерактивна консоль Node" },
+    { "<leader>rd", call("config.terminal", "run", "django"), "Django shell", uk = "Консоль Django" },
+    { "<leader>rr", call("config.terminal", "run", "runserver"), "Django development server", uk = "Сервер розробки Django" },
+    { "<leader>tn", call("config.nvim-tabs", "new"), "New tab", uk = "Нова вкладка" },
+    { "<leader>tq", call("config.nvim-tabs", "close", false), "Close current tab", uk = "Закрити поточну вкладку" },
+    { "<leader>tQ", call("config.nvim-tabs", "close", true), "Discard and close current tab", uk = "Відкинути зміни й закрити поточну вкладку" },
+    { "<leader>tc", call("config.nvim-tabs", "close_saved"), "Close saved tabs", uk = "Закрити збережені вкладки" },
+    { "<leader>to", command("confirm tabonly"), "Close other tabs", uk = "Закрити інші вкладки" },
+    { "<leader>tl", call("config.tabs-list", "show_tabs_window"), "Tab list", uk = "Список вкладок" },
+    { "<leader>th", call("config.nvim-tabs", "move_tab_left"), "Move tab left", uk = "Перемістити вкладку ліворуч" },
+    { "<leader>tj", call("config.nvim-tabs", "move_tab_right"), "Move tab right", uk = "Перемістити вкладку праворуч" },
+    { "<leader>ta", command("confirm qall"), "Quit editor", uk = "Вийти з редактора" },
+    { "<leader>ut", call("config.theme", "pick", false), "Preview and select theme", uk = "Переглянути й вибрати тему" },
+    { "<leader>us", call("config.theme", "pick", true), "Select and save theme", uk = "Вибрати й зберегти тему" },
+    { "<leader>ui", command("ThemeInfo"), "Current theme", uk = "Поточна тема" },
+    { "<leader>uI", function() require("ibl").setup_buffer(0, { enabled = not require("ibl.config").get_config(0).enabled }) end, "Toggle indent guides", uk = "Показати / сховати напрямні відступів" },
+    { "<leader>uw", function() vim.wo.wrap = not vim.wo.wrap end, "Toggle wrapping", uk = "Увімкнути / вимкнути перенесення рядків" },
+    { "<leader>ul", function() vim.wo.list = not vim.wo.list end, "Toggle whitespace marks", uk = "Показати / сховати позначки пробілів" },
+    { "<leader>uc", function() require("config.line-width").toggle() end, "Toggle column guide", uk = "Показати / сховати межу колонки" },
+    { "<leader>ws", command("SessionSave"), "Save session", uk = "Зберегти сесію" },
+    { "<leader>wr", command("SessionRestore"), "Restore session", uk = "Відновити сесію" },
+    { "<leader>wl", command("SessionLast"), "Restore last session", uk = "Відновити останню сесію" },
+    { "<leader>wD", command("SessionDelete"), "Delete current session", uk = "Видалити поточну сесію" },
+    { "<leader>wf", command("SessionFind"), "Find session", uk = "Знайти сесію" },
+    { "<leader>wL", command("SessionLegacy"), "Import legacy session", uk = "Імпортувати сесію попереднього формату" },
+    { "<leader>ww", command("WorkspaceFind"), "Find workspace", uk = "Знайти робочий простір" },
+    { "<leader>wa", command("WorkspaceAdd"), "Add workspace", uk = "Додати робочий простір" },
+    { "<leader>xx", function() vim.diagnostic.open_float({ scope = "line" }) end, "Line diagnostics", uk = "Показати проблеми поточного рядка" },
+    { "<leader>xb", command("Trouble diagnostics toggle filter.buf=0"), "Buffer diagnostics", uk = "Проблеми поточного буфера" },
+    { "<leader>xw", command("Trouble diagnostics toggle"), "Workspace diagnostics", uk = "Проблеми робочого простору" },
+    { "<leader>xq", command("Trouble qflist toggle"), "Quickfix list", uk = "Список Quickfix" },
+    { "<leader>xl", command("Trouble loclist toggle"), "Location list", uk = "Список Location" },
+    { "<leader>xt", command("TodoTelescope"), "Find TODO comments", uk = "Знайти коментарі TODO" },
+    { "<leader>xT", command("TodoTelescope keywords=TODO,FIX,FIXME"), "Find TODO / FIXME", uk = "Знайти TODO / FIXME" },
+    { "<leader>xp", command("PythonToolsStatus"), "Python tools status", uk = "Стан інструментів Python" },
+    { "<leader>xi", command("checkhealth vim.lsp"), "LSP health", uk = "Перевірити стан LSP" },
+    { "<leader>xh", command("checkhealth nvim_ide"), "Editor / terminal health", uk = "Перевірити стан редактора / термінала" },
+    { "<leader>xH", call("config.ide-health", "open"), "Language tools and feature health", uk = "Діагностика інструментів і можливостей редактора" },
+    { "<leader>xL", command("LargeFileInfo"), "Buffer performance mode", uk = "Режим швидкодії поточного буфера" },
+    { "<F2>", call("config.safe-save", "smart_write"), "Save file", { "n", "i" }, uk = "Зберегти файл" },
+    { "<F5>", command("tabprevious"), "Previous tab", uk = "Попередня вкладка" },
+    { "<F6>", command("tabnext"), "Next tab", uk = "Наступна вкладка" },
+    { "<F7>", command("CodeInspector"), "Document symbols", uk = "Символи документа" },
+    { "<F8>", call("config.tabs-list", "show_tabs_window"), "Tab list", uk = "Список вкладок" },
+    { "<F9>", command("NvimTreeModal"), "File explorer", uk = "Дерево файлів" },
+    { "<F10>", call("config.buffer-list", "open"), "Buffer list", uk = "Список буферів" },
+    { "gd", call("config.lsp", "jump", "definition", "gd"), "Go to definition in tab", uk = "Перейти до визначення у вкладці" },
+    { "gD", call("config.lsp", "jump", "declaration", "gD"), "Go to declaration in tab", uk = "Перейти до оголошення у вкладці" },
+    { "gri", call("config.lsp", "jump", "implementation"), "Go to implementation in tab", uk = "Перейти до реалізації у вкладці" },
+    { "grt", call("config.lsp", "jump", "type_definition"), "Go to type definition in tab", uk = "Перейти до визначення типу у вкладці" },
+    { "gl", function() vim.diagnostic.open_float({ scope = "line" }) end, "Line diagnostics", uk = "Показати проблеми поточного рядка" },
+    { "<C-LeftMouse>", call("config.lsp", "jump", "definition", "<C-]>"), "Go to definition in tab", uk = "Перейти до визначення у вкладці" },
+    { "zR", call("ufo", "openAllFolds"), "Open all folds", uk = "Розгорнути всі згортки" },
+    { "zM", call("ufo", "closeAllFolds"), "Close all folds", uk = "Згорнути всі згортки" },
+    { "zr", command("normal! zr"), "Reduce fold level", uk = "Зменшити рівень згортання" },
+    { "zm", call("ufo", "closeFoldsWith"), "Fold one more level", uk = "Згорнути ще один рівень" },
+    { "zp", function() if not require("ufo").peekFoldedLinesUnderCursor() then vim.lsp.buf.hover() end end, "Preview fold", uk = "Переглянути вміст згортки" },
+    { "]t", call("todo-comments", "jump_next"), "Next TODO", uk = "Наступний TODO" },
+    { "[t", call("todo-comments", "jump_prev"), "Previous TODO", uk = "Попередній TODO" },
+    { "]c", function() if vim.wo.diff then vim.cmd("normal! ]c") else require("gitsigns").nav_hunk("next") end end, "Next Git hunk", uk = "Наступний фрагмент змін Git" },
+    { "[c", function() if vim.wo.diff then vim.cmd("normal! [c") else require("gitsigns").nav_hunk("prev") end end, "Previous Git hunk", uk = "Попередній фрагмент змін Git" },
+    { "<Esc>", command("nohlsearch"), "Clear search highlight", uk = "Прибрати підсвічування пошуку" },
+}
 
 function M.setup()
-    local map = vim.keymap.set
-    local opts = {noremap = true, silent = true}
-
-    -- Enable mouse support for LSP navigation
-    vim.opt.mouse = "a"
-    vim.opt.mousemodel = "extend"
-
-    -- Use system clipboard for all yanks/pastes by default
-    vim.opt.clipboard = "unnamedplus"
-
-    -- ========================================================================
-    -- BASIC NAVIGATION & MOVEMENT
-    -- ========================================================================
-
-    -- Better window navigation.
-    map("n", "<C-h>", "<C-w>h", {desc = "Go to left window"})
-    map("n", "<C-j>", "<C-w>j", {desc = "Go to lower window"})
-    map("n", "<C-k>", "<C-w>k", {desc = "Go to upper window"})
-    map("n", "<C-l>", "<C-w>l", {desc = "Go to right window"})
-
-    -- Resize windows.
-    map("n", "<C-Up>", ":resize +2<CR>", opts)
-    map("n", "<C-Down>", ":resize -2<CR>", opts)
-    map("n", "<C-Left>", ":vertical resize -2<CR>", opts)
-    map("n", "<C-Right>", ":vertical resize +2<CR>", opts)
-
-    -- Move text up and down.
-    map("v", "<A-j>", ":m .+1<CR>==", opts)
-    map("v", "<A-k>", ":m .-2<CR>", opts)
-    map("x", "J", ":move '>+1<CR>gv-gv", opts)
-    map("x", "K", ":move '<-2<CR>gv-gv", opts)
-    map("x", "<A-j>", ":move '>+1<CR>gv-gv", opts)
-    map("x", "<A-k>", ":move '<-2<CR>gv-gv", opts)
-
-    -- Stay in indent mode.
-    map("v", "<", "<gv", opts)
-    map("v", ">", ">gv", opts)
-    map("x", "<", "<gv", opts)
-    map("x", ">", ">gv", opts)
-
-    -- Better paste.
-    map("v", "p", '"_dP', opts)
-
-    -- Delete without yanking (z prefix).
-    map("n", "zdd", '"_dd', {desc = "Delete line without yank"})
-    map("n", "zdw", '"_dw', {desc = "Delete word without yank"})
-    map("n", "zD", '"_D', {desc = "Delete to end without yank"})
-    map("n", "zx", '"_x', {desc = "Delete char without yank"})
-    map("n", "zcc", '"_cc', {desc = "Change line without yank"})
-    map("n", "zcw", '"_cw', {desc = "Change word without yank"})
-    map("n", "zC", '"_C', {desc = "Change to end without yank"})
-    map("v", "zd", '"_d', {desc = "Delete selection without yank"})
-    map("v", "zc", '"_c', {desc = "Change selection without yank"})
-
-    -- VSCode-style indentation with Shift+< and Shift+>.
-    map("n", "<S-<>", "<<", {desc = "Outdent line"})
-    map("n", "<S->>", ">>", {desc = "Indent line"})
-    map("v", "<S-<>", "<gv", {desc = "Outdent selection"})
-    map("v", "<S->>", ">gv", {desc = "Indent selection"})
-    map("i", "<S-<>", "<C-o><<", {desc = "Outdent line (insert mode)"})
-    map("i", "<S->>", "<C-o>>>", {desc = "Indent line (insert mode)"})
-    map("s", "<S-<>", "<C-o><gv", {desc = "Outdent selection"})
-    map("s", "<S->>", "<C-o>>gv", {desc = "Indent selection"})
-
-    -- ========================================================================
-    -- TAB NAVIGATION & MANAGEMENT
-    -- ========================================================================
-
-    -- Tab navigation with Alt keys.
-    map("n", "<A-Left>", ":tabprevious<CR>", {desc = "Previous tab"})
-    map("n", "<A-Right>", ":tabnext<CR>", {desc = "Next tab"})
-    map("n", "<A-1>", "1gt", {desc = "Go to tab 1"})
-    map("n", "<A-2>", "2gt", {desc = "Go to tab 2"})
-    map("n", "<A-3>", "3gt", {desc = "Go to tab 3"})
-    map("n", "<A-4>", "4gt", {desc = "Go to tab 4"})
-    map("n", "<A-5>", "5gt", {desc = "Go to tab 5"})
-    map("n", "<A-6>", "6gt", {desc = "Go to tab 6"})
-    map("n", "<A-7>", "7gt", {desc = "Go to tab 7"})
-    map("n", "<A-8>", "8gt", {desc = "Go to tab 8"})
-    map("n", "<A-9>", "9gt", {desc = "Go to tab 9"})
-
-    -- Move current tab.
-    map("n", "<A-h>", ":-tabmove<CR>", {desc = "Move tab left"})
-    map("n", "<A-l>", ":+tabmove<CR>", {desc = "Move tab right"})
-    map("n", "<S-Left>", ":-tabmove<CR>", {desc = "Move tab left"})
-    map("n", "<S-Right>", ":+tabmove<CR>", {desc = "Move tab right"})
-
-    -- Move current tab to the end/beginning.
-    map("n", "<S-A-Right>", function()
-        local total = vim.fn.tabpagenr("$")
-        vim.cmd("tabmove " .. total)
-        vim.notify("Tab moved to end", vim.log.levels.INFO)
-    end, {desc = "Move tab to end"})
-
-    map("n", "<S-A-Left>", function()
-        vim.cmd("tabmove 0")
-        vim.notify("Tab moved to start", vim.log.levels.INFO)
-    end, {desc = "Move tab to start"})
-
-    -- Tab navigation with F keys.
-    map("n", "<F5>", function()
-        local current = vim.fn.tabpagenr()
-        if current > 1 then
-            vim.cmd("tabprevious")
-        end
-    end, {desc = "Previous tab"})
-
-    map("n", "<F6>", function()
-        local current = vim.fn.tabpagenr()
-        local total = vim.fn.tabpagenr("$")
-        if current < total then
-            vim.cmd("tabnext")
-        end
-    end, {desc = "Next tab"})
-
-    -- New tab shortcuts.
-    map("n", "<C-t>", ":tabnew<CR>", {desc = "New tab"})
-
-    -- ========================================================================
-    -- FUNCTION KEYS (F1-F12)
-    -- ========================================================================
-
-    -- Disable F1 help (annoying).
-    map("n", "<F1>", "<nop>", {desc = "Disabled"})
-    map("i", "<F1>", "<nop>", {desc = "Disabled"})
-    map("v", "<F1>", "<nop>", {desc = "Disabled"})
-
-    -- F2 for smart save and format.
-    map("n", "<F2>", function()
-        local bufname = vim.api.nvim_buf_get_name(0)
-
-        -- Check if buffer is unnamed.
-        if bufname == "" or bufname:match("^%[No Name%]") then
-            vim.ui.input({
-                prompt = "Save as: ",
-                default = vim.fn.getcwd() .. "/",
-                completion = "file",
-            }, function(filename)
-                if filename and filename ~= "" then
-                    vim.cmd("write " .. vim.fn.fnameescape(filename))
-                    vim.notify("💾 Saved: " .. filename, vim.log.levels.INFO)
-                end
-            end)
-        else
-            safe_save.smart_write()
-        end
-    end, {desc = "Save and format file"})
-
-    map("i", "<F2>", "<Esc><F2>", {remap = true, desc = "Save and format file"})
-
-    -- F7 for Code Inspector.
-    map("n", "<F7>", function()
-        if _G.CodeInspector then
-            _G.CodeInspector()
-        else
-            vim.notify("Code Inspector not loaded", vim.log.levels.WARN)
-        end
-    end, {desc = "Code Inspector", silent = true})
-
-    -- F8 for Tabs List.
-    map("n", "<F8>", function()
-        if _G.TabsList and _G.TabsList.show_tabs_window then
-            _G.TabsList.show_tabs_window()
-        end
-    end, {desc = "Show tabs list", silent = true})
-
-    -- F9 for File Explorer.
-    map("n", "<F9>", function()
-        if _G.NvimTreeModal then
-            _G.NvimTreeModal()
-        end
-    end, {desc = "Open file explorer", silent = true})
-
-    -- F10 for Buffers List.
-    map("n", "<F10>", function()
-        require("telescope.builtin").buffers()
-    end, {desc = "Show buffers list", silent = true})
-
-    -- ========================================================================
-    -- CLEAR SEARCH & ESCAPE
-    -- ========================================================================
-
-    -- Clear search highlighting with Esc.
-    map("n", "<Esc>", ":nohlsearch<CR>",
-        {desc = "Clear search highlights", silent = true})
-
-    -- ========================================================================
-    -- LSP & DIAGNOSTICS (basic LSP keymaps - detailed ones in lsp.lua)
-    -- ========================================================================
-
-    -- Signature help with Ctrl+k.
-    map("n", "<C-k>", vim.lsp.buf.signature_help, {desc = "Signature Help"})
-    map("i", "<C-k>", vim.lsp.buf.signature_help, {desc = "Signature Help"})
-
-    -- Diagnostic navigation.
-    map("n", "[d", vim.diagnostic.goto_prev, {desc = "Previous diagnostic"})
-    map("n", "]d", vim.diagnostic.goto_next, {desc = "Next diagnostic"})
-
-    -- Quick diagnostic float.
-    map("n", "gl", function()
-        local float_cfg = require("config.floating-windows").lsp_config
-        vim.diagnostic.open_float(nil, vim.tbl_extend("force", float_cfg, { scope = "line" }))
-    end, {desc = "Show line diagnostics"})
-
-    -- LSP References quickfix.
-    map("n", "gL", function()
-        vim.diagnostic.setloclist()
-        vim.cmd("lopen")
-        vim.wo.cursorline = true
-        vim.wo.number = true
-        vim.wo.relativenumber = false
-        vim.keymap.set("n", "q", "<cmd>lclose<CR>", {
-            buffer = true,
-            silent = true,
-        })
-    end, {desc = "Open diagnostic quickfix list"})
-
-    -- ========================================================================
-    -- GIT NAVIGATION
-    -- ========================================================================
-
-    -- Git hunks navigation.
-    map("n", "]c", function()
-        if vim.wo.diff then return "]c" end
-        vim.schedule(function()
-            if package.loaded.gitsigns then
-                require("gitsigns").next_hunk()
-            end
-        end)
-        return "<Ignore>"
-    end, {expr = true, desc = "Next Git hunk"})
-
-    map("n", "[c", function()
-        if vim.wo.diff then return "[c" end
-        vim.schedule(function()
-            if package.loaded.gitsigns then
-                require("gitsigns").prev_hunk()
-            end
-        end)
-        return "<Ignore>"
-    end, {expr = true, desc = "Previous Git hunk"})
-
-    -- ========================================================================
-    -- TODO NAVIGATION
-    -- ========================================================================
-
-    -- TODO comments navigation.
-    map("n", "]t", function()
-        if package.loaded["todo-comments"] then
-            require("todo-comments").jump_next()
-        end
-    end, {desc = "Next TODO"})
-
-    map("n", "[t", function()
-        if package.loaded["todo-comments"] then
-            require("todo-comments").jump_prev()
-        end
-    end, {desc = "Previous TODO"})
-
-    -- ========================================================================
-    -- UNDO/REDO SHORTCUTS
-    -- ========================================================================
-
-    map("n", "<C-z>", "u", {desc = "Undo"})
-    map("n", "<C-y>", "<C-r>", {desc = "Redo"})
-    map("i", "<C-z>", "<C-o>u", {desc = "Undo (insert mode)"})
-    map("i", "<C-y>", "<C-o><C-r>", {desc = "Redo (insert mode)"})
-
-    -- ========================================================================
-    -- SPECIAL BEHAVIORS
-    -- ========================================================================
-
-    -- Force LSP tab behavior for mouse clicks.
-    map("n", "<C-LeftMouse>", function()
-        if _G.LspDefinitionInTab then
-            _G.LspDefinitionInTab()
-        else
-            vim.lsp.buf.definition()
-        end
-    end, {desc = "Go to definition (mouse)"})
-
-    -- Reassigning ZZ for smart behavior.
-    map("n", "ZZ", function()
-        if vim.bo.modified then
-            vim.cmd("write")
-        end
-        smart_tab_close()
-    end, {desc = "Save and smart close tab"})
-
-    -- ========================================================================
-    -- UTILITY FUNCTIONS
-    -- ========================================================================
-
-    -- Manual trailing spaces cleanup.
-    map("n", "<leader>dx", function()
-        local save_cursor = vim.fn.getpos(".")
-        vim.cmd([[%s/\s\+$//e]])
-        vim.fn.setpos(".", save_cursor)
-        vim.notify("Trailing spaces cleaned", vim.log.levels.INFO)
-    end, {desc = "Clean Trailing Spaces"})
-
-    -- Auto-clean trailing spaces on save
-    vim.api.nvim_create_autocmd("BufWritePre", {
-        group = vim.api.nvim_create_augroup("TrailingSpaces", { clear = true }),
-        pattern = "*",
-        callback = function()
-            if vim.bo.binary then return end
-            local save_cursor = vim.fn.getpos(".")
-            vim.cmd([[%s/\s\+$//e]])
-            vim.fn.setpos(".", save_cursor)
-        end,
-    })
-
-    -- Toggle trailing spaces visibility
-    map("n", "<leader>dt", function()
-        if vim.opt.list:get() then
-            vim.opt.list = false
-            vim.notify("Trailing spaces hidden", vim.log.levels.INFO)
-        else
-            vim.opt.list = true
-            vim.opt.listchars = { trail = "·" }
-            vim.notify("Trailing spaces visible", vim.log.levels.INFO)
-        end
-    end, {desc = "Toggle Trailing Spaces"})
-
-    -- ========================================================================
-    -- USER COMMANDS
-    -- ========================================================================
-
-    -- Smart quit commands with Dashboard-aware logic.
-    vim.api.nvim_create_user_command(
-        "Q",
-        function(opts)
-            local filetype = vim.bo.filetype
-            if filetype == "dashboard" then
-                if opts.bang then
-                    vim.cmd("qa!")
-                else
-                    vim.cmd("qa")
-                end
-            else
-                if opts.bang then
-                    force_close_tab()
-                else
-                    smart_tab_close()
-                end
-            end
-        end,
-        {bang = true, desc = "Smart quit command"}
-    )
-
-    vim.api.nvim_create_user_command(
-        "Wq",
-        function(opts)
-            vim.cmd("write")
-            if opts.bang then
-                force_close_tab()
-            else
-                smart_tab_close()
-            end
-        end,
-        {bang = true, desc = "Write and smart quit"}
-    )
-
-    vim.api.nvim_create_user_command(
-        "WQ",
-        function(opts)
-            vim.cmd("write")
-            if opts.bang then
-                force_close_tab()
-            else
-                smart_tab_close()
-            end
-        end,
-        {bang = true, desc = "Write and smart quit"}
-    )
-
-    -- Setup conditional command abbreviations.
-    setup_conditional_abbreviations()
-
-    -- Override :new to create new tab instead of split.
-    vim.cmd("cabbrev new tabnew")
+    vim.ui.select = require("config.picker").select
+    for _, entry in ipairs(M.entries) do
+        vim.keymap.set(entry[4] or "n", entry[1], entry[2], { silent = true, desc = entry[3] })
+    end
+    -- Keep native operators, Ctrl-W windows, Ctrl-T tags, Ctrl-K digraphs and z folds.
+    vim.keymap.set("x", "<", "<gv", { silent = true, desc = "Indent selection left" })
+    vim.keymap.set("x", ">", ">gv", { silent = true, desc = "Indent selection right" })
+    vim.api.nvim_create_user_command("TabsList", call("config.tabs-list", "show_tabs_window"), {})
+    vim.api.nvim_create_user_command("KeymapLegend", function() M.palette() end, {})
+    vim.api.nvim_create_user_command("FindInBuffer", call("config.buffer-search", "open", false),
+        { desc = "Find literal text in the current buffer" })
+    vim.api.nvim_create_user_command("ReplaceInBuffer", call("config.buffer-search", "open", true),
+        { desc = "Replace literal text in the current buffer" })
+    vim.api.nvim_create_user_command("KeymapHelp", function(opts)
+        require("config.keymap-help").open(opts.args ~= "" and opts.args or nil)
+    end, { nargs = "?", complete = function() return { "en", "uk" } end,
+        desc = "Open the English or Ukrainian keyboard reference" })
+    vim.api.nvim_create_user_command("IdeHealth", function(opts)
+        require("config.ide-health").open(opts.args ~= "" and opts.args or nil)
+    end, { nargs = "?", complete = function() return { "en", "uk" } end,
+        desc = "Inspect language tools and feature availability" })
 end
-
--- User command for closing saved tabs.
-vim.api.nvim_create_user_command(
-    "CloseSavedTabs",
-    close_saved_tabs,
-    {desc = "Close all saved tabs and return to Dashboard"}
-)
-
--- Export functions for use in legendary.
-M.close_saved_tabs = close_saved_tabs
-M.smart_tab_close = smart_tab_close
-M.force_close_tab = force_close_tab
-
 return M

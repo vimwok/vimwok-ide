@@ -3,6 +3,18 @@
 
 return {
     "nvim-tree/nvim-tree.lua",
+    cmd = { "NvimTreeModal", "NvimTreeToggle", "NvimTreeOpen", "NvimTreeFocus", "NvimTreeRootHistory", "NvimTreeClearHistory" },
+    init = function()
+        vim.g.loaded_netrw = 1
+        vim.g.loaded_netrwPlugin = 1
+        vim.api.nvim_create_autocmd("VimEnter", { once = true, callback = function()
+            local path = vim.fn.argv(0)
+            if type(path) == "string" and vim.fn.isdirectory(path) == 1 then
+                require("lazy").load({ plugins = { "nvim-tree.lua" } })
+                require("nvim-tree.api").tree.open({ path = path })
+            end
+        end })
+    end,
     dependencies = {
         "nvim-tree/nvim-web-devicons",
         "nvim-lua/plenary.nvim",
@@ -35,66 +47,36 @@ return {
             return vim.fn.fnamemodify(path, ":p")
         end
 
-        local function read_file(path)
-            local f = io.open(path, "r")
-            if not f then return nil end
-            local s = f:read("*a")
-            f:close()
-            return s
-        end
-
-        local function write_file(path, s)
-            local f = io.open(path, "w")
-            if not f then return false end
-            f:write(s)
-            f:close()
-            return true
-        end
-
+        local store = require("config.state")
         local function load_history()
-            if state.history then return state.history end
-            local ok, decoded
-            local raw = read_file(state.history_path)
-            if raw and raw ~= "" then
-                ok, decoded = pcall(vim.json.decode, raw)
-            end
-            state.history = (ok and type(decoded) == "table")
-                and decoded
-                or {}
-            return state.history
+            local value, err = store.read_json(state.history_path, {})
+            if not value then vim.notify(err, vim.log.levels.ERROR); return {} end
+            state.history = value
+            return value
         end
-
-        local function save_history()
-            if not state.history then return end
-            write_file(state.history_path,
-                vim.json.encode(state.history))
+        local function update_history(change)
+            local value, err = store.update_json(state.history_path, {}, change)
+            if not value then vim.notify(err, vim.log.levels.ERROR); return end
+            state.history = value
         end
-
-        local function remove_from_history(path)
-            local hist = load_history()
+        local function remove_entry(hist, path)
             local npath = normalize(path)
             for i = #hist, 1, -1 do
-                if normalize(hist[i].path) == npath then
-                    table.remove(hist, i)
-                end
+                if normalize(hist[i].path) == npath then table.remove(hist, i) end
             end
         end
-
+        local function remove_from_history(path)
+            update_history(function(hist) remove_entry(hist, path); return hist end)
+        end
         local function push_history(path)
-            if not path or path == "" then return end
-            if not stat_isdir(path) then return end
-            local hist = load_history()
-            remove_from_history(path)
-            table.insert(hist, 1, {
-                path = normalize(path),
-                name = vim.fn.fnamemodify(path, ":t"),
-                parent = vim.fn.fnamemodify(path, ":h:t"),
-                ts = os.time(),
-            })
-            while #hist > state.max_history do
-                table.remove(hist)
-            end
-            save_history()
+            if not path or path == "" or not stat_isdir(path) then return end
+            update_history(function(hist)
+                remove_entry(hist, path)
+                table.insert(hist, 1, { path = normalize(path),
+                    name = vim.fn.fnamemodify(path, ":t"), parent = vim.fn.fnamemodify(path, ":h:t"), ts = os.time() })
+                while #hist > state.max_history do table.remove(hist) end
+                return hist
+            end)
         end
 
         _G.NvimTreeHistory = {
@@ -116,8 +98,10 @@ return {
             if strwidth(s) <= maxw then return s end
             local ell = "…"
             local keep = math.max(1, maxw - strwidth(ell))
-            -- keep tail; simple byte trim is ok for paths.
-            return ell .. s:sub(#s - keep + 1)
+            -- Trim characters, not UTF-8 bytes, for Ukrainian filenames.
+            local chars = vim.fn.strchars(s)
+            while chars > 0 and strwidth(vim.fn.strcharpart(s, chars - 1)) <= keep do chars = chars - 1 end
+            return ell .. vim.fn.strcharpart(s, chars)
         end
 
         local function on_dashboard()
@@ -131,26 +115,12 @@ return {
             return false
         end
 
-        local function find_tab_for_file(path)
-            local npath = normalize(path)
-            for t = 1, vim.fn.tabpagenr("$") do
-                local bufs = vim.fn.tabpagebuflist(t)
-                for _, b in ipairs(bufs) do
-                    if normalize(vim.fn.bufname(b)) == npath then
-                        return t
-                    end
-                end
-            end
-            return nil
-        end
-
         local function recenter_tree_top()
             vim.defer_fn(function()
                 local win = api.tree.winid()
                 if win and vim.api.nvim_win_is_valid(win) then
                     vim.api.nvim_win_set_cursor(win, {1, 0})
-                    vim.cmd.normal({args = {"gg"}, bang = true})
-                    vim.cmd.normal({args = {"j"}, bang = true})
+
                 end
             end, 60)
         end
@@ -165,18 +135,12 @@ return {
         end
 
         local function open_tree_modal()
-            if api.tree.is_visible() then
-                api.tree.close()
+            local buf = vim.api.nvim_get_current_buf()
+            if api.tree.is_visible() then api.tree.close(); return end
+            api.tree.open({ current_window = false, find_file = false, update_root = false })
+            if vim.api.nvim_buf_get_name(buf) ~= "" and vim.bo[buf].buftype == "" then
+                api.tree.find_file({ buf = buf, open = true, focus = true })
             end
-            api.tree.open({
-                current_window = false,
-                find_file = false,
-                update_root = false,
-            })
-            local cur = get_current_file()
-            vim.schedule(function()
-                if cur ~= "" then api.tree.find_file(cur) end
-            end)
         end
 
         -- HISTORY WINDOW
@@ -188,6 +152,10 @@ return {
                 return
             end
 
+            if vim.o.columns < 30 or vim.o.lines < 10 then
+                vim.notify("Enlarge the terminal to show project history", vim.log.levels.WARN)
+                return
+            end
             -- Main buffer / window.
             local buf = vim.api.nvim_create_buf(false, true)
             local maxw = math.min(80, vim.o.columns - 10)
@@ -234,6 +202,7 @@ return {
                 zindex = 1001,
             })
             vim.bo[prompt_buf].buftype = "prompt"
+            vim.bo[prompt_buf].bufhidden = "wipe"
             vim.fn.prompt_setprompt(prompt_buf, " 🔍 Filter: ")
 
             -- State.
@@ -293,8 +262,7 @@ return {
                 vim.bo[buf].modifiable = false
 
                 -- Highlight separator (0-indexed line 3).
-                vim.api.nvim_buf_add_highlight(
-                    buf, -1, "FloatBorder", 3, 0, -1)
+                vim.hl.range(buf, vim.api.nvim_create_namespace("ProjectHistoryBorder"), "FloatBorder", { 3, 0 }, { 3, -1 })
 
                 -- Cursor to first entry.
                 local first = 5
@@ -333,12 +301,16 @@ return {
                     end
                     local pos = vim.api.nvim_win_get_cursor(win)
                     if pos[1] < 5 then
-                        vim.api.nvim_win_set_cursor(win, {5, 0})
+                        vim.api.nvim_win_set_cursor(win, {math.min(5, vim.api.nvim_buf_line_count(buf)), 0})
                     end
                 end,
             })
 
+            local close_group, closed
             local function close_win()
+                if closed then return end
+                closed = true
+                if close_group then pcall(vim.api.nvim_del_augroup_by_id, close_group) end
                 if vim.api.nvim_win_is_valid(prompt_win) then
                     pcall(vim.api.nvim_win_close, prompt_win, true)
                 end
@@ -415,7 +387,6 @@ return {
                 local path = line_to_path[l]
                 if not path then return end
                 remove_from_history(path)
-                save_history()
                 refresh()
             end, km)
 
@@ -423,8 +394,7 @@ return {
                 vim.ui.input({prompt = "Clear history? (y/N): "},
                     function(inp)
                         if inp and inp:lower() == "y" then
-                            state.history = {}
-                            save_history()
+                            update_history(function() return {} end)
                             close_win()
                             print("History cleared")
                         end
@@ -467,19 +437,20 @@ return {
             vim.keymap.set("i", "<C-p>", go_prev, pkm)
             vim.keymap.set("i", "<C-k>", go_prev, pkm)
 
-            -- Auto-close on focus loss.
-            vim.api.nvim_create_autocmd({"WinLeave", "BufLeave"}, {
-                buffer = buf,
-                once = true,
-                callback = function()
+            -- Moving between the list and its prompt must not consume the close handler.
+            close_group = vim.api.nvim_create_augroup("ProjectHistory" .. buf, { clear = true })
+            vim.api.nvim_create_autocmd({ "WinLeave", "BufLeave" }, {
+                group = close_group,
+                callback = function(args)
+                    if args.buf ~= buf and args.buf ~= prompt_buf then return end
                     vim.defer_fn(function()
                         local cur = vim.api.nvim_get_current_win()
-                        if cur ~= win and cur ~= prompt_win then
-                            close_win()
-                        end
+                        if cur ~= win and cur ~= prompt_win then close_win() end
                     end, 100)
                 end,
             })
+            vim.api.nvim_create_autocmd("BufWipeout", { group = close_group, buffer = buf,
+                callback = function() vim.schedule(close_win) end })
         end
 
         -- NVIM-TREE SETUP
@@ -487,14 +458,16 @@ return {
         require("nvim-tree").setup({
             sync_root_with_cwd = true,
             respect_buf_cwd = true,
-            reload_on_bufenter = true,
+            reload_on_bufenter = false,
             update_focused_file = {
                 enable = true,
-                update_root = true,
+                update_root = false,
                 ignore_list = {},
             },
             view = {
                 width = 80,
+                -- All sign-producing tree features are disabled; do not reserve a blank gutter.
+                signcolumn = "no",
                 float = {
                     enable = true,
                     quit_on_focus_loss = true,
@@ -530,7 +503,7 @@ return {
                                 {" | ", "FloatBorder"},
                                 {"H", "FooterKey"}, {" - dot", "FooterDesc"},
                                 {" | ", "FloatBorder"},
-                                {"/", "FooterKey"}, {" - filter", "FooterDesc"},
+                                {"F", "FooterKey"}, {" - filter", "FooterDesc"},
                                 {" | ", "FloatBorder"},
                                 {"T", "FooterKey"}, {" - fold", "FooterDesc"},
                                 {" | ", "FloatBorder"},
@@ -549,7 +522,7 @@ return {
                 },
                 change_dir = {
                     enable = true,
-                    global = false,
+                    global = true,
                     restrict_above_cwd = false,
                 },
             },
@@ -643,30 +616,9 @@ return {
                         return
                     end
                     local file = normalize(node.absolute_path)
-                    local tab = find_tab_for_file(file)
                     api.tree.close()
-                    if tab then
-                        vim.cmd(tostring(tab) .. "tabnext")
-                        return
-                    end
+                    require("config.nvim-tabs").open(file)
 
-                    -- Always open in new tab at the end
-                    local total_tabs = vim.fn.tabpagenr("$")
-                    local open_cmd = on_dashboard() and "edit" or "tablast | tabnew"
-
-                    local ok, err = pcall(function()
-                        vim.cmd(open_cmd .. " " .. vim.fn.fnameescape(file))
-                    end)
-
-                    if not ok then
-                        if err:match("E325") then
-                            vim.notify("Swap file detected. Use :e! to force open",
-                                vim.log.levels.WARN)
-                        else
-                            vim.notify("Error opening file: " .. tostring(err),
-                                vim.log.levels.ERROR)
-                        end
-                    end
                 end, { buffer = bufnr, desc = "Open / toggle" })
 
 
@@ -679,7 +631,6 @@ return {
                     vim.cmd("cd " .. vim.fn.fnameescape(rp))
 
                     update_title()
-                    push_history(rp)
                     recenter_tree_top()
                     print("Root: " .. vim.fn.fnamemodify(rp, ":~"))
                 end
@@ -698,7 +649,7 @@ return {
                     change_root_to(vim.fn.getcwd())
                 end, { buffer = bufnr, desc = "Root to CWD" })
 
-                vim.keymap.set("n", "<S-p>", function()
+                vim.keymap.set("n", "gR", function()
                     vim.ui.input({
                         prompt = "New root: ",
                         default = vim.fn.getcwd(),
@@ -711,16 +662,17 @@ return {
                             print("No such dir: " .. input)
                         end
                     end)
-                end, { buffer = bufnr, desc = "Parent root" })
+                end, { buffer = bufnr, desc = "Enter root directory" })
 
-                vim.keymap.set("n", "P", function()
-                    local cur = vim.fn.getcwd()
-                    local parent = vim.fn.fnamemodify(cur, ":h")
-                    api.tree.change_root_to_parent()
-                    update_title()
-                    push_history(parent)
-                    recenter_tree_top()
-                end, { buffer = bufnr, desc = "Parent dir" })
+                local function parent_root()
+                    change_root_to(vim.fs.dirname(vim.fn.getcwd()))
+                end
+                vim.keymap.set("n", "P", parent_root, { buffer = bufnr, desc = "Parent dir" })
+                vim.keymap.set("n", "-", parent_root, { buffer = bufnr, desc = "Parent dir" })
+                vim.keymap.set("n", "<C-]>", function()
+                    local node = api.tree.get_node_under_cursor()
+                    if node then change_root_to(node.type == "directory" and node.absolute_path or vim.fs.dirname(node.absolute_path)) end
+                end, { buffer = bufnr, desc = "Choose root dir" })
 
                 vim.keymap.set("n", "<Esc>", api.tree.close,
                     { buffer = bufnr, desc = "Close tree" })
@@ -730,8 +682,6 @@ return {
                 vim.keymap.set("n", "<S-h>", api.tree.toggle_hidden_filter,
                     { buffer = bufnr, desc = "Hidden files" })
                 vim.keymap.set("n", "<S-f>", api.live_filter.start,
-                    { buffer = bufnr, desc = "Filter" })
-                vim.keymap.set("n", "/", api.live_filter.start,
                     { buffer = bufnr, desc = "Filter" })
                 vim.keymap.set("n", "<S-x>", api.live_filter.clear,
                     { buffer = bufnr, desc = "Clear filter" })
@@ -849,30 +799,14 @@ return {
             "NvimTreeEx", { clear = true }
         )
 
-        vim.api.nvim_create_autocmd({"DirChanged", "VimEnter"}, {
+        vim.api.nvim_create_autocmd("DirChanged", {
             group = aug,
-            callback = update_title,
-        })
-
-        vim.api.nvim_create_autocmd("User", {
-            group = aug,
-            pattern = "NvimTreeRootChanged",
-            callback = function(ev)
-                if ev.data and ev.data.new_root then
-                    push_history(ev.data.new_root)
-                end
-            end,
-        })
-
-        -- Crash protection when reloading.
-        vim.api.nvim_create_autocmd("BufEnter", {
-            pattern = "NvimTree_*",
             callback = function()
-                if vim.fn.winnr("$") == 1 then
-                    vim.cmd "quit"
-                end
+                update_title()
+                if vim.v.event.scope == "global" then push_history(vim.v.event.cwd) end
             end,
         })
+        update_title()
 
         vim.api.nvim_create_user_command(
             "NvimTreeModal", open_tree_modal,
@@ -888,8 +822,7 @@ return {
         vim.api.nvim_create_user_command(
             "NvimTreeClearHistory",
             function()
-                state.history = {}
-                save_history()
+                update_history(function() return {} end)
                 print("History cleared")
             end,
             { desc = "Clear root history" }

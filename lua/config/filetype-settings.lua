@@ -1,54 +1,98 @@
 -- ~/.config/nvim/lua/config/filetype-settings.lua
--- Minimal filetype settings - most handled by ftplugin/*.lua
+-- Indentation lives in ftplugin/*.lua; window profiles must follow the buffer.
 
 local M = {}
+local line_width = require("config.line-width")
 
 function M.setup()
-    -- Set global defaults: 4 spaces, colorcolumn at 79
-    vim.opt.colorcolumn = "79"
+    vim.opt.colorcolumn = ""
     vim.opt.wrap = false
     vim.opt.expandtab = true
     vim.opt.tabstop = 4
     vim.opt.shiftwidth = 4
     vim.opt.softtabstop = 4
-    vim.opt.smartindent = true
+    -- C-style smartindent treats leading # as preprocessor directives in every language.
+    vim.opt.smartindent = false
     vim.opt.autoindent = true
 
-    -- Hide colorcolumn for special buffers
-    local group = vim.api.nvim_create_augroup(
-        "FileTypeSettings",
-        {clear = true}
-    )
+    local views, applied = {}, {}
+    local options = { "wrap", "linebreak", "breakindent", "showbreak", "colorcolumn" }
+    local function apply(buf, win)
+        if vim.bo[buf].buftype ~= "" then
+            vim.wo[win].colorcolumn = ""
+            return
+        end
+        local prose = line_width.is_prose(buf)
+        if prose then
+            -- Soft wrapping changes only the display, even with EditorConfig.
+            vim.bo[buf].textwidth = 0
+            vim.bo[buf].wrapmargin = 0
+            vim.bo[buf].formatoptions = vim.bo[buf].formatoptions:gsub("[ta]", "")
+        end
+        local saved = views[win] and views[win][buf]
+        local ft = vim.bo[buf].filetype
+        local settings = saved and saved.filetype == ft and vim.deepcopy(saved.settings) or {
+            wrap = prose, linebreak = prose, breakindent = prose,
+            showbreak = prose and "↪ " or "", colorcolumn = line_width.column(buf),
+        }
+        if saved and settings.colorcolumn == saved.column then
+            settings.colorcolumn = line_width.column(buf)
+        end
+        if prose then settings.colorcolumn = "" end
+        for name, value in pairs(settings) do vim.wo[win][name] = value end
+        applied[win] = applied[win] or {}
+        applied[win][buf] = ft
+    end
+    local group = vim.api.nvim_create_augroup("BufferWindowOptions", { clear = true })
+    vim.api.nvim_create_autocmd("BufWinLeave", { group = group, callback = function(args)
+        if vim.bo[args.buf].buftype ~= "" then return end
+        -- :only can close a different window; the current one may show another file.
+        for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+            views[win] = views[win] or {}
+            local saved = {}
+            for _, name in ipairs(options) do saved[name] = vim.wo[win][name] end
+            views[win][args.buf] = { filetype = vim.bo[args.buf].filetype, settings = saved,
+                column = line_width.column(args.buf) }
+        end
+    end })
+    vim.api.nvim_create_autocmd("BufWinEnter", { group = group, callback = function(args)
+        local win = vim.api.nvim_get_current_win()
+        apply(args.buf, win)
+    end })
+    vim.api.nvim_create_autocmd("WinClosed", { group = group, callback = function(args)
+        local win = tonumber(args.match)
+        views[win], applied[win] = nil, nil
+    end })
+    vim.api.nvim_create_autocmd("BufWipeout", { group = group, callback = function(args)
+        for _, buffers in pairs(views) do buffers[args.buf] = nil end
+        for _, buffers in pairs(applied) do buffers[args.buf] = nil end
+    end })
 
     vim.api.nvim_create_autocmd("FileType", {
         group = group,
-        callback = function()
-            local buftype = vim.bo.buftype
-            local filetype = vim.bo.filetype
-
-            -- Hide colorcolumn for special buffers
-            if buftype ~= "" or
-               filetype == "NvimTree" or
-               filetype == "neo-tree" or
-               filetype == "oil" or
-               filetype == "help" or
-               filetype == "dashboard" or
-               filetype == "alpha" then
-                vim.opt_local.colorcolumn = ""
-            end
+        callback = function(args)
+            -- Run after native ftplugins and EditorConfig, including :setfiletype.
+            vim.schedule(function()
+                if not vim.api.nvim_buf_is_valid(args.buf) then return end
+                for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
+                    if not applied[win] or applied[win][args.buf] ~= vim.bo[args.buf].filetype then
+                        apply(args.buf, win)
+                    end
+                end
+            end)
         end,
     })
 end
 
 -- Utility functions for indentation conversion
 function M.tabs_to_spaces()
-    vim.cmd("set expandtab")
+    vim.cmd("setlocal expandtab")
     vim.cmd("retab")
     print("Converted tabs to spaces")
 end
 
 function M.spaces_to_tabs()
-    vim.cmd("set noexpandtab")
+    vim.cmd("setlocal noexpandtab")
     vim.cmd("retab!")
     print("Converted spaces to tabs")
 end
@@ -115,33 +159,6 @@ function M.setup_commands()
         vim.opt_local.softtabstop = 0
         print("Set indentation to tabs")
     end, {desc = "Set indentation to tabs"})
-end
-
-function M.setup_keymaps()
-    local map = vim.keymap.set
-
-    map("n", "<leader>ui", M.show_indent_info,
-        {desc = "Show indent info"})
-    map("n", "<leader>ut2", M.tabs_to_spaces,
-        {desc = "Tabs → Spaces"})
-    map("n", "<leader>us2", M.spaces_to_tabs,
-        {desc = "Spaces → Tabs"})
-
-    map("n", "<leader>u2", function()
-        vim.opt_local.expandtab = true
-        vim.opt_local.tabstop = 2
-        vim.opt_local.shiftwidth = 2
-        vim.opt_local.softtabstop = 2
-        print("Set to 2 spaces")
-    end, {desc = "Set 2 spaces"})
-
-    map("n", "<leader>u4", function()
-        vim.opt_local.expandtab = true
-        vim.opt_local.tabstop = 4
-        vim.opt_local.shiftwidth = 4
-        vim.opt_local.softtabstop = 4
-        print("Set to 4 spaces")
-    end, {desc = "Set 4 spaces"})
 end
 
 return M

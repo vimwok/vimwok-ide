@@ -3,13 +3,12 @@
 
 return {
     "MeanderingProgrammer/render-markdown.nvim",
-    ft = { "markdown" },
     dependencies = { "nvim-treesitter/nvim-treesitter" },
-    event = "VeryLazy",
 
     opts = {
+        max_file_size = 1,
         enabled = false,             -- start in raw mode by default
-        render_modes = { "n", "v", "i", "c" },
+        render_modes = { "n", "v" }, -- show in normal & visual mode
         heading = {
             icons = { "󰎥  ", "󰎨  ", "󰎫  ", "󰎲  ", "󰎯  ", "󰎴  " },
             sign = false,
@@ -18,7 +17,7 @@ return {
         code = {
             enabled = true,
             style = "minimal",        -- or "full"
-            width = "full",
+            width = "block",          -- "window" or "block"
         },
         bullet = {
             icons = { "•", "◦", "▪" },
@@ -45,27 +44,16 @@ return {
         -- Initialize plugin.
         render.setup(opts)
 
-        -- Unified toggle rendering for Markdown/RST.
-        vim.keymap.set("n", "<Leader>dr", function()
-            local ft = vim.bo.filetype
-            if ft == "markdown" then
-                render.toggle()
-            elseif ft == "rst" or ft == "restructuredtext" then
-                -- Call RST toggle if available.
-                if _G.rst_render_toggle then
-                    _G.rst_render_toggle()
-                else
-                    vim.notify("RST renderer not loaded", vim.log.levels.WARN)
-                end
-            else
-                vim.notify("No renderer available for ." .. ft, vim.log.levels.WARN)
-            end
-        end, { desc = "Document: Toggle Render (Markdown/RST)" })
-
-        -- Optional highlight tuning.
-        vim.api.nvim_set_hl(0, "RenderMarkdownCode", { fg = "#a6adc8" })
-        vim.api.nvim_set_hl(0, "RenderMarkdownHeading", {
-            fg = "#89b4fa", bold = true
+        local function highlights()
+            local mocha = vim.g.colors_name == "catppuccin-mocha"
+            local comment = vim.api.nvim_get_hl(0, { name = "Comment", link = false })
+            local title = vim.api.nvim_get_hl(0, { name = "Title", link = false })
+            vim.api.nvim_set_hl(0, "RenderMarkdownCode", { fg = mocha and "#a6adc8" or comment.fg })
+            vim.api.nvim_set_hl(0, "RenderMarkdownHeading", { fg = mocha and "#89b4fa" or title.fg, bold = true })
+        end
+        vim.api.nvim_create_autocmd("ColorScheme", {
+            group = vim.api.nvim_create_augroup("MarkdownHighlights", { clear = true }), callback = highlights,
         })
+        highlights()
     end
 }

@@ -1,117 +1,43 @@
--- ~/.config/nvim/lua/config/safe-save.lua
--- Safe save: friendly messages, LSP-aware formatting.
-
+-- Saving must report real write errors and must never reload away unsaved text.
 local M = {}
-
--- Icons
-local ico_ok, ico_err, ico_fmt = "", "", ""
-
--- Check if current buffer is a normal, writable file.
-local function can_write()
-    -- Not modifiable buffer
-    if vim.bo.modifiable == false then
-        return false, "Buffer is not modifiable"
-    end
-    -- Readonly file
-    if vim.bo.readonly == true then
-        return false, "File is readonly"
-    end
-    -- Special buftypes should not be written
-    local bt = vim.bo.buftype
-    if bt ~= "" and bt ~= "acwrite" then
-        return false, "Special buffer (type: " .. bt .. ")"
-    end
-    -- Unnamed buffer
-    if vim.fn.bufname("%") == "" then
-        return false, "Unnamed buffer"
-    end
-    return true, nil
-end
-
--- Notify helper (falls back to :echo).
-local function say(msg, level)
-    level = level or vim.log.levels.WARN
-    if vim.notify then
-        vim.notify(msg, level)
-    else
-        local hl = (level == vim.log.levels.ERROR) and "ErrorMsg"
-            or (level == vim.log.levels.INFO) and "MoreMsg"
-            or "WarningMsg"
-        vim.api.nvim_echo({{msg, hl}}, false, {})
-    end
-end
-
--- Try format when supported. Returns (supported, formatted_ran).
-local function try_format(timeout)
-    timeout = timeout or 800
-    local supported, ran = false, false
-
-    local ok = pcall(function()
-        local bufnr = 0
-        local clients = vim.lsp.get_clients({bufnr = bufnr})
-        if #clients == 0 then return end
-        for _, c in ipairs(clients) do
-            if c.supports_method
-                and c:supports_method("textDocument/formatting") then
-                supported = true
-                break
-            end
-        end
-        if supported then
-            vim.lsp.buf.format({async = false, timeout_ms = timeout})
-            ran = true
-        end
+function M.write_buffer(buf, path)
+    local written, endofline
+    -- Capture after formatting hooks. Neovim can clear 'modified' after a
+    -- BufWritePost hook changes the text, even though that text was not written.
+    local handler = vim.api.nvim_create_autocmd("BufWritePre", { buffer = buf, callback = function()
+        written = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        endofline = vim.bo[buf].endofline
+    end })
+    local ok, err = pcall(vim.api.nvim_buf_call, buf, function()
+        vim.cmd("write" .. (path and (" " .. vim.fn.fnameescape(path)) or ""))
     end)
-
-    -- If pcall failed, do not treat as formatted.
-    if not ok then ran = false end
-    return supported, ran
+    pcall(vim.api.nvim_del_autocmd, handler)
+    if not vim.api.nvim_buf_is_valid(buf) then return false, tostring(err or "Buffer was removed by a write hook") end
+    if written and (endofline ~= vim.bo[buf].endofline
+        or not vim.deep_equal(written, vim.api.nvim_buf_get_lines(buf, 0, -1, false))) then
+        vim.bo[buf].modified = true
+    end
+    if not ok then return false, tostring(err) end
+    if vim.bo[buf].modified then return false, "Buffer still has unsaved changes after writing" end
+    return true
 end
 
--- Public: smart write with friendly messages.
 function M.smart_write()
-    local ok_can, reason = can_write()
-    if not ok_can then
-        say(ico_err .. "  Cannot save: " .. reason, vim.log.levels.WARN)
-        return
+    if not vim.bo.modifiable or vim.bo.readonly or vim.bo.buftype ~= "" then
+        vim.notify("This buffer is not writable", vim.log.levels.WARN)
+        return false
     end
-
-    -- LSP format only if user did not disable it.
-    local did_support, did_format = false, false
-    if vim.g.format_on_save ~= false then
-        did_support, did_format = try_format()
+    local buf = vim.api.nvim_get_current_buf()
+    if vim.api.nvim_buf_get_name(buf) == "" then
+        vim.ui.input({ prompt = "Save as: ", completion = "file", default = vim.fn.getcwd() .. "/" }, function(path)
+            if not path or path == "" or not vim.api.nvim_buf_is_valid(buf) then return end
+            local ok, err = M.write_buffer(buf, path)
+            if not ok then vim.notify(err, vim.log.levels.ERROR) end
+        end)
+        return false
     end
-
-    -- Silent write; suppress Vim(write) errors.
-    local okw, errw = pcall(vim.cmd, "silent! write")
-    if not okw then
-        say(ico_err .. "  Cannot save: " .. (errw or ""),
-            vim.log.levels.ERROR)
-        return
-    end
-
-    -- Success messages.
-    if did_format then
-        say(ico_ok .. "  Saved and formated", vim.log.levels.INFO)
-    else
-        say(ico_ok .. "  Saved", vim.log.levels.INFO)
-    end
+    local ok, err = M.write_buffer(buf)
+    if not ok then vim.notify(err, vim.log.levels.ERROR) end
+    return ok
 end
-
--- Optional: guard a BufWritePre hook if you prefer auto-format.
-function M.setup_format_guard()
-    local grp = vim.api.nvim_create_augroup("SafeFormatGuard", {clear = true})
-    vim.api.nvim_create_autocmd("BufWritePre", {
-        group = grp,
-        callback = function()
-            local ok_can = select(1, can_write())
-            if not ok_can then return end
-            if vim.g.format_on_save ~= false then
-                try_format()
-            end
-        end,
-        desc = "Format only when buffer is writable and supported",
-    })
-end
-
 return M
