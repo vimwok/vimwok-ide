@@ -8,6 +8,12 @@ entry in its own terminal window. Commands use Bash and the default XDG paths.
 Use your own paths if you set `XDG_CONFIG_HOME` or other XDG variables. Run `sh`
 blocks in a terminal; `vim` blocks are commands entered inside Neovim after `:`.
 
+For automatic component selection and installation, run `bash setup.bash` from
+the cloned repository. `bash setup.bash --check` inspects the host, and
+`--dry-run --install editor,config,plugins,font` previews a selection. The script
+uses this guide's verified Neovim/Node.js/font archives, backs up existing config,
+and installs language tools only when their groups are selected.
+
 
 Choose the route you need: sections 1–5 set up terminal editing and language
 support; section 6 adds the separate IDE window, menu entry and Cinnamon shortcut;
@@ -153,7 +159,7 @@ or `~/.cache/nvim` as a routine installation step.
   if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
     mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
   fi
-  git clone --branch master https://github.com/valsorym/nvim-ide.git "$HOME/.config/nvim"
+  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim"
 )
 nvim
 ```

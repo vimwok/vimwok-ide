@@ -1,4 +1,4 @@
-# Neovim IDE 2.6.1
+# Neovim IDE 2.7.0
 
 [Українська](README.UK.md)
 
@@ -7,6 +7,26 @@ language tools. The dashboard, dark themes and tab workflow remain familiar;
 version 2 uses native Neovim facilities for sessions, terminals, comments and snippets.
 
 ## Requirements and installation
+
+For an interactive Debian/Ubuntu installation, clone
+`https://gitlab.com/orbisgloria/nvim-ide.git` and run `bash setup.bash` from that
+directory. It detects installed components and lets you select Neovim, the
+configuration, locked plugins, syntax parsers, individual language toolchains,
+UbuntuMono Nerd Font (recommended at 13 pt), Alacritty, clipboard tools and tmux.
+Fonts belong on the machine displaying the terminal. Existing configuration is backed up.
+Run as your normal user; sudo is used only for missing OS packages.
+
+```sh
+bash setup.bash --check
+bash setup.bash --dry-run --install editor,config,plugins,font
+bash setup.bash --install editor,config,plugins
+```
+
+`--check` and `--dry-run` do not modify the system. The menu uses whiptail when
+available, otherwise a numbered terminal checklist. Space toggles components;
+Enter installs the selection. Language runtimes and tools are installed only
+for the selected language groups. `--appname nvim-ide` installs beside another
+configuration; start it with `NVIM_APPNAME=nvim-ide nvim`.
 
 For a complete Debian setup, follow [SETUP_DEBIAN.md](SETUP_DEBIAN.md)
 ([українською](SETUP_DEBIAN.UK.md)): installing Neovim, selecting a Nerd Font,
@@ -28,7 +48,7 @@ Back up an existing `~/.config/nvim` before installing. Keep its data and state
 until you have checked your sessions and plugins. Clone into an empty destination:
 
 ```sh
-git clone https://github.com/valsorym/nvim-ide.git ~/.config/nvim
+git clone https://gitlab.com/orbisgloria/nvim-ide.git ~/.config/nvim
 nvim
 ```
 

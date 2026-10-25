@@ -25,6 +25,12 @@ XDG-шляхи. Якщо задано `XDG_CONFIG_HOME` чи інші XDG-змі
 У Debian 12 старіші пакети, зокрема Alacritty з YAML-конфігурацією; перед відповідним
 розділом встанови версію Alacritty з підтримкою TOML (0.13+).
 
+Для автоматичного вибору компонентів і встановлення запусти `bash setup.bash`
+зі склонованого репозиторію. `bash setup.bash --check` перевіряє систему,
+а `--dry-run --install editor,config,plugins,font` показує план без змін.
+Скрипт використовує перевірені архіви з цієї інструкції, зберігає резервну
+копію конфігурації та встановлює мовні інструменти лише для вибраних груп.
+
 ## 1. Встанови базові інструменти
 
 Пакети встановлюються через sudo; решта налаштувань належить звичайному користувачу.
@@ -154,7 +160,7 @@ DejaVu Sans Mono. Вибери цю точну назву в профілі те
   if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
     mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
   fi
-  git clone --branch master https://github.com/valsorym/nvim-ide.git "$HOME/.config/nvim"
+  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim"
 )
 nvim
 ```

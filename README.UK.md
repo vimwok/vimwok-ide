@@ -1,4 +1,4 @@
-# Neovim IDE 2.6.1
+# Neovim IDE 2.7.0
 
 [English](README.md)
 
@@ -8,6 +8,26 @@
 вбудовані можливості Neovim.
 
 ## Вимоги та встановлення
+
+Для інтерактивної підготовки Debian/Ubuntu склонуй
+`https://gitlab.com/orbisgloria/nvim-ide.git` і запусти `bash setup.bash` у цьому
+каталозі. Скрипт показує наявні компоненти й дозволяє вибрати Neovim, конфіг,
+зафіксовані плагіни, парсери, окремі мовні інструменти, UbuntuMono Nerd Font
+(рекомендовано 13 pt), Alacritty, системний буфер обміну та tmux. Шрифти потрібні
+на комп'ютері, який показує термінал. Наявний конфіг отримує резервну копію. Запускай від звичайного
+користувача; sudo використовується лише для відсутніх пакетів ОС.
+
+```sh
+bash setup.bash --check
+bash setup.bash --dry-run --install editor,config,plugins,font
+bash setup.bash --install editor,config,plugins
+```
+
+`--check` і `--dry-run` нічого не змінюють. За наявності whiptail відкривається
+список із позначками, інакше — текстове меню. Пробіл відмічає компоненти,
+Enter запускає встановлення. Мовні середовища й інструменти додаються лише для
+вибраних груп. `--appname nvim-ide` встановлює конфіг поруч з іншим;
+запуск — `NVIM_APPNAME=nvim-ide nvim`.
 
 Повний шлях підготовки Debian описаний в [SETUP_DEBIAN.UK.md](SETUP_DEBIAN.UK.md)
 ([English](SETUP_DEBIAN.md)): встановлення Neovim, вибір Nerd Font, налаштування
@@ -30,7 +50,7 @@
 редактора варто залишити, доки не перевіриш сесії й плагіни. Клонуй у вільний каталог:
 
 ```sh
-git clone https://github.com/valsorym/nvim-ide.git ~/.config/nvim
+git clone https://gitlab.com/orbisgloria/nvim-ide.git ~/.config/nvim
 nvim
 ```
 
