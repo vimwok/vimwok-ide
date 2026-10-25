@@ -2,7 +2,7 @@
 -- Dashboard.
 
 -- Release version.
-local release_version = "v2.7.0"
+local release_version = "v2.8.0"
 
 return {
     "nvimdev/dashboard-nvim",

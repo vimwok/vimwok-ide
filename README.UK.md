@@ -1,4 +1,4 @@
-# Neovim IDE 2.7.0
+# Neovim IDE 2.8.0
 
 [English](README.md)
 
