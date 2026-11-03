@@ -29,7 +29,7 @@ if [[ "$PROFILE" == ide ]]; then
     LABEL[cpp]='C/C++: clangd and clang-format'
     LABEL[terminal]='Alacritty, a dedicated font profile and desktop launcher'
     LABEL[clipboard]='System clipboard (wl-clipboard on Wayland, xclip on X11)'
-    DEFAULT[plugins]=ON
+    DEFAULT[plugins]=ON; DEFAULT[parsers]=ON
 fi
 IDS+=(font tmux)
 LABEL[font]="Recommended font: $FONT (install on the terminal's computer)"
@@ -180,7 +180,7 @@ for id in "${IDS[@]}"; do
         printf '  [%s] %s: %s\n' "$marker" "$id" "${LABEL[$id]}"
     fi
 done
-printf 'Existing configuration and replaced user executables get timestamped backups.\n'
+printf 'Existing configuration, plugins of another configuration and replaced user executables get timestamped backups.\n'
 printf 'System packages: apt (sudo if needed); binaries/fonts: ~/.local; no global pip/npm installs.\n'
 if ((DRY)); then printf 'Dry run: no changes made.\n'; exit 0; fi
 work=$(mktemp -d)
@@ -214,6 +214,14 @@ fi
 if ((${#packages[@]})); then
     available apt-get || { printf 'Install these packages with your OS package manager: %s\n' "${packages[*]}" >&2; exit 1; }
     mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
+    if [[ "$MODE" == menu ]]; then
+        printf 'Missing system packages: %s\n' "${packages[*]}"
+        read -r -p 'Install them with apt? [Y/n] ' answer || answer=n
+        case "$answer" in
+            ''|[Yy]*) ;;
+            *) printf 'Cancelled: these packages are required for the selection.\n' >&2; exit 1 ;;
+        esac
+    fi
     elevated=(); if ((EUID != 0)); then available sudo || { printf 'sudo is required for OS packages\n' >&2; exit 1; }; elevated=(sudo); fi
     "${elevated[@]}" apt-get update
     "${elevated[@]}" apt-get install -y --no-install-recommends "${packages[@]}"
@@ -228,6 +236,7 @@ link_user() {
     if [[ -L "$HOME/.local/bin/$2" && "$(readlink "$HOME/.local/bin/$2")" == "$1" ]]; then return; fi
     backup "$HOME/.local/bin/$2"; ln -s -- "$1" "$HOME/.local/bin/$2"
 }
+CALLER_PATH=$PATH
 export PATH="$HOME/.local/bin:$PATH"
 if has editor && ! editor_ok; then
     [[ "$(uname -s)" == Linux ]] || { printf 'Automatic binary installation is supported on Linux.\n' >&2; exit 1; }
@@ -281,6 +290,8 @@ if has config && ! config_ok; then
         staging=$TARGET.install.$stamp
         mkdir -p "$staging"
         tar -C "$ROOT" --exclude=.git -cf - . | tar -C "$staging" -xf -
+        # Plugins of another configuration can sit on incompatible branches and break startup.
+        if [[ "$PROFILE" == ide && ! -f "$TARGET/lua/plugins/dashboard.lua" ]]; then backup "$DATA/lazy"; fi
         backup "$TARGET"
         if ! mv -- "$staging" "$TARGET"; then
             [[ ! -e "$TARGET.backup.$stamp" ]] || mv -- "$TARGET.backup.$stamp" "$TARGET"
@@ -342,11 +353,13 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 if not ok then vim.api.nvim_err_writeln(err); vim.cmd("cquit 1") else vim.cmd("qa!") end
 LUA
-    NVIM_SETUP_SCRIPT="$work/plugins.lua" run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
+    # A second pass resumes plugins whose clones failed on an unreliable network.
+    NVIM_SETUP_SCRIPT="$work/plugins.lua" run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)' \
+        || NVIM_SETUP_SCRIPT="$work/plugins.lua" run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
 fi
 if [[ "$PROFILE" == ide ]] && has parsers; then
     run_nvim '+lua require("lazy").load({plugins={"nvim-treesitter"}})' \
-        '+TSInstallSync! python javascript typescript tsx go c cpp bash markdown lua json yaml html css vim vimdoc' '+qa!'
+        '+TSInstallSync! python javascript typescript tsx vue go c cpp dockerfile bash markdown markdown_inline gitignore htmldjango lua json yaml html css scss rst toml vim vimdoc' '+qa!'
 fi
 if [[ "$PROFILE" == ide ]]; then
     mason=()
@@ -387,6 +400,11 @@ LUA
             run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
     fi
 fi
-printf '\nReady. Start with: NVIM_APPNAME=%q nvim\n' "$APP"
+start=nvim
+[[ "$APP" == nvim ]] || start="NVIM_APPNAME=$(printf %q "$APP") nvim"
+if [[ "$(PATH=$CALLER_PATH; command -v nvim || true)" != "$(command -v nvim)" ]]; then
+    start="export PATH=\"\$HOME/.local/bin:\$PATH\"; $start"
+fi
+printf '\nReady. Start with: %s\n' "$start"
 printf 'If ~/.local/bin was added, open a new login session for desktop launchers.\n'
 if has font; then printf 'Select "%s", size 13, in your terminal profile.\n' "$FONT"; fi

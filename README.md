@@ -6,15 +6,36 @@ A terminal editor with file tabs, a floating explorer, searchable commands and
 language tools. The dashboard, dark themes and tab workflow remain familiar;
 version 2 uses native Neovim facilities for sessions, terminals, comments and snippets.
 
-## Requirements and installation
+## Installation
 
-For an interactive Debian/Ubuntu installation, clone
-`https://gitlab.com/orbisgloria/nvim-ide.git` and run `bash setup.bash` from that
-directory. It detects installed components and lets you select Neovim, the
-configuration, locked plugins, syntax parsers, individual language toolchains,
-UbuntuMono Nerd Font (recommended at 13 pt), Alacritty, clipboard tools and tmux.
-Fonts belong on the machine displaying the terminal. Existing configuration is backed up.
-Run as your normal user; sudo is used only for missing OS packages.
+On Debian or Ubuntu, paste this into a terminal as your normal user:
+
+```sh
+rm -rf /tmp/nvim-ide
+git clone https://gitlab.com/orbisgloria/nvim-ide.git /tmp/nvim-ide
+cd /tmp/nvim-ide
+bash setup.bash
+```
+
+If the computer has no Git yet, run `sudo apt install git` first. Repeat the same commands
+to update later.
+
+The script shows what is already installed and what is missing, with the usual choices
+preselected. In the checklist, Space toggles a component and Enter installs the selection;
+in the numbered menu, type a number to toggle and `i` to install. Then it:
+
+- asks before installing missing system packages with apt;
+- installs Neovim 0.11.5 into `~/.local` if yours is missing or too old;
+- moves an existing `~/.config/nvim` to `~/.config/nvim.backup.<time>`;
+- moves plugins of another configuration to `~/.local/share/nvim/lazy.backup.<time>`,
+  keeping sessions and other data;
+- installs the plugins from `lazy-lock.json` and the syntax parsers.
+
+When it finishes, it prints the command that starts the editor. Install the font on the
+computer displaying the terminal and select it in the terminal profile: icons do not
+appear until the font is selected.
+
+### Installer options
 
 ```sh
 bash setup.bash --check
@@ -28,43 +49,9 @@ Enter installs the selection. Language runtimes and tools are installed only
 for the selected language groups. `--appname nvim-ide` installs beside another
 configuration; start it with `NVIM_APPNAME=nvim-ide nvim`.
 
-For a complete Debian setup, follow [SETUP_DEBIAN.md](SETUP_DEBIAN.md)
-([українською](SETUP_DEBIAN.UK.md)): installing Neovim, selecting a Nerd Font,
-setting up the terminal, language tools, clipboard, tmux colours and an optional
-application-menu launcher and a custom OS keyboard shortcut. The guide separates
-editor plugins, language servers and formatters, and includes theme selection and
-`:IdeHealth` checks. This README covers configuration and everyday use.
+### Adding language support
 
-- Neovim **0.11.3+**; this configuration is tested with **0.11.5**.
-- Git for plugins and ripgrep (`rg`) for file and text search.
-- A C compiler for Tree-sitter parsers; `make` enables the optional native Telescope sorter.
-- A Nerd Font for icons and a terminal with 24-bit colour.
-- Language runtimes and servers only for the languages you use. Node.js is required
-  by several web/Python language servers; Python, Go and C/C++ tools have their own runtimes.
-- Alacritty is optional, for the separate desktop window. Clipboard integration
-  uses the provider available on your OS (`:checkhealth vim.provider`).
-
-The commands below clone the configuration, move an existing `~/.config/nvim` to
-`~/.config/nvim.bak.<timestamp>` and start Neovim. A failed clone leaves the existing
-configuration in place. Keep data and state until you have checked your sessions and plugins:
-
-```sh
-(
-  set -eu
-  mkdir -p "$HOME/.config"
-  git clone https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim.new"
-  if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
-    mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
-  fi
-  mv "$HOME/.config/nvim.new" "$HOME/.config/nvim"
-)
-[ $? -eq 0 ] && nvim
-```
-
-The first start installs plugins. Subsequent starts do not check for updates or
-install language servers automatically. If Neovim reports a `nvim-treesitter` error
-at startup, plugins left by a previous configuration may be at other revisions: run
-`:Lazy restore` and restart. Install language support explicitly:
+Select language groups in the installer, or install tools later inside Neovim:
 
 ```vim
 :ParsersInstall
@@ -78,6 +65,24 @@ and a compatible Node.js. Follow the setup guide for per-language choices. Parse
 need a compiler and network access. Restart after installing language tools.
 `:Lazy restore` restores the plugin revisions
 in `lazy-lock.json`; update plugins deliberately with `:Lazy update`.
+
+### Requirements and other systems
+
+- Neovim **0.11.3+**; this configuration is tested with **0.11.5**.
+- Git for plugins and ripgrep (`rg`) for file and text search.
+- A C compiler for Tree-sitter parsers; `make` enables the optional native Telescope sorter.
+- A Nerd Font for icons and a terminal with 24-bit colour.
+- Language runtimes and servers only for the languages you use. Node.js is required
+  by several web/Python language servers; Python, Go and C/C++ tools have their own runtimes.
+- Alacritty is optional, for the separate desktop window. Clipboard integration
+  uses the provider available on your OS (`:checkhealth vim.provider`).
+
+For a complete Debian setup, follow [SETUP_DEBIAN.md](SETUP_DEBIAN.md)
+([українською](SETUP_DEBIAN.UK.md)): installing Neovim, selecting a Nerd Font,
+setting up the terminal, language tools, clipboard, tmux colours and an optional
+application-menu launcher and a custom OS keyboard shortcut. The guide separates
+editor plugins, language servers and formatters, and includes theme selection and
+`:IdeHealth` checks. This README covers configuration and everyday use.
 
 ## Ukrainian keyboard layouts
 
