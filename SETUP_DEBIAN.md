@@ -148,7 +148,8 @@ can be used instead. Missing icons do not require reinstalling Neovim plugins.
 ## 4. Clone the configuration and start Neovim
 
 Close other Neovim instances before replacing a configuration. The following
-moves an existing config aside and clones `master`; it keeps plugin data, sessions,
+clones `master`, moves an existing config aside and starts Neovim; a failed clone
+leaves the existing config in place. It keeps plugin data, sessions,
 undo history and caches. Do not delete `~/.local/share/nvim`, `~/.local/state/nvim`
 or `~/.cache/nvim` as a routine installation step.
 
@@ -156,12 +157,13 @@ or `~/.cache/nvim` as a routine installation step.
 (
   set -eu
   mkdir -p "$HOME/.config"
+  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim.new"
   if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
     mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
   fi
-  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim"
+  mv "$HOME/.config/nvim.new" "$HOME/.config/nvim"
 )
-nvim
+[ $? -eq 0 ] && nvim
 ```
 
 For a fixed version, replace `--branch master` with `--branch v2.7.0`; a tag

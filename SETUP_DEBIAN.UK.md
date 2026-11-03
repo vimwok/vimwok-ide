@@ -148,8 +148,9 @@ DejaVu Sans Mono. Вибери цю точну назву в профілі те
 
 ## 4. Клонуй конфігурацію й запусти Neovim
 
-Перед заміною конфігурації закрий інші процеси Neovim. Команди нижче відкладають
-наявний конфіг у резервну копію й клонують `master`; дані плагінів, сесії, історія
+Перед заміною конфігурації закрий інші процеси Neovim. Команди нижче клонують `master`,
+відкладають наявний конфіг у резервну копію й запускають Neovim; якщо клонування не
+вдалося, наявний конфіг лишається на місці. Дані плагінів, сесії, історія
 скасувань і кеш залишаються. Не видаляй `~/.local/share/nvim`, `~/.local/state/nvim`
 чи `~/.cache/nvim` як звичайний крок встановлення.
 
@@ -157,12 +158,13 @@ DejaVu Sans Mono. Вибери цю точну назву в профілі те
 (
   set -eu
   mkdir -p "$HOME/.config"
+  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim.new"
   if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
     mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
   fi
-  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim"
+  mv "$HOME/.config/nvim.new" "$HOME/.config/nvim"
 )
-nvim
+[ $? -eq 0 ] && nvim
 ```
 
 Для фіксованої версії заміни `--branch master` на `--branch v2.7.0`; checkout тега

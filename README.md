@@ -44,16 +44,27 @@ editor plugins, language servers and formatters, and includes theme selection an
 - Alacritty is optional, for the separate desktop window. Clipboard integration
   uses the provider available on your OS (`:checkhealth vim.provider`).
 
-Back up an existing `~/.config/nvim` before installing. Keep its data and state
-until you have checked your sessions and plugins. Clone into an empty destination:
+The commands below clone the configuration, move an existing `~/.config/nvim` to
+`~/.config/nvim.bak.<timestamp>` and start Neovim. A failed clone leaves the existing
+configuration in place. Keep data and state until you have checked your sessions and plugins:
 
 ```sh
-git clone https://gitlab.com/orbisgloria/nvim-ide.git ~/.config/nvim
-nvim
+(
+  set -eu
+  mkdir -p "$HOME/.config"
+  git clone https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim.new"
+  if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
+    mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
+  fi
+  mv "$HOME/.config/nvim.new" "$HOME/.config/nvim"
+)
+[ $? -eq 0 ] && nvim
 ```
 
 The first start installs plugins. Subsequent starts do not check for updates or
-install language servers automatically. Install language support explicitly:
+install language servers automatically. If Neovim reports a `nvim-treesitter` error
+at startup, plugins left by a previous configuration may be at other revisions: run
+`:Lazy restore` and restart. Install language support explicitly:
 
 ```vim
 :ParsersInstall
