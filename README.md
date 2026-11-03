@@ -11,9 +11,10 @@ version 2 uses native Neovim facilities for sessions, terminals, comments and sn
 On Debian or Ubuntu, paste this into a terminal as your normal user:
 
 ```sh
-rm -rf /tmp/nvim-ide
-git clone https://gitlab.com/orbisgloria/nvim-ide.git /tmp/nvim-ide
-cd /tmp/nvim-ide
+cd /tmp
+rm -rf nvim-ide
+git clone https://gitlab.com/orbisgloria/nvim-ide.git
+cd nvim-ide
 bash setup.bash
 ```
 

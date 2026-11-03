@@ -12,9 +12,10 @@
 На Debian або Ubuntu встав це в термінал від імені звичайного користувача:
 
 ```sh
-rm -rf /tmp/nvim-ide
-git clone https://gitlab.com/orbisgloria/nvim-ide.git /tmp/nvim-ide
-cd /tmp/nvim-ide
+cd /tmp
+rm -rf nvim-ide
+git clone https://gitlab.com/orbisgloria/nvim-ide.git
+cd nvim-ide
 bash setup.bash
 ```
 
