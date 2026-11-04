@@ -12,8 +12,8 @@ DRY=0
 FONT='UbuntuMono Nerd Font'
 declare -a IDS=(editor config)
 declare -A LABEL=() DEFAULT=() CHOSEN=()
-LABEL[editor]='Compatible Neovim (keep an existing compatible version)'
-LABEL[config]='Editor configuration (back up an existing configuration)'
+LABEL[editor]='Compatible Neovim (keeps a compatible version)'
+LABEL[config]='Editor configuration (backs up the existing one)'
 DEFAULT[editor]=ON; DEFAULT[config]=ON
 if [[ "$PROFILE" == ide && -z "${SSH_CONNECTION:-}" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then DEFAULT[font]=ON; fi
 if [[ "$PROFILE" == ide ]]; then
@@ -21,18 +21,18 @@ if [[ "$PROFILE" == ide ]]; then
     LABEL[plugins]='Restore the editor plugins from lazy-lock.json'
     LABEL[parsers]='Tree-sitter syntax parsers (requires a C compiler)'
     LABEL[python]='Python: interpreter, venv, pyright and Ruff'
-    LABEL[web]='Web: Node.js, JS/TS/HTML/CSS/JSON/YAML tools and prettierd'
+    LABEL[web]='Web: Node.js, JS/TS/HTML/CSS/JSON/YAML, prettierd'
     LABEL[lua]='Lua: language server and StyLua'
     LABEL[shell]='Shell: bash-language-server and shfmt'
     LABEL[go]='Go: Go toolchain, gofmt and gopls'
     LABEL[rust]='Rust: Cargo and rustfmt'
     LABEL[cpp]='C/C++: clangd and clang-format'
-    LABEL[terminal]='Alacritty, a dedicated font profile and desktop launcher'
-    LABEL[clipboard]='System clipboard (wl-clipboard on Wayland, xclip on X11)'
+    LABEL[terminal]='Alacritty, font profile and desktop launcher'
+    LABEL[clipboard]='Clipboard (wl-clipboard on Wayland, xclip on X11)'
     DEFAULT[plugins]=ON; DEFAULT[parsers]=ON
 fi
 IDS+=(font tmux)
-LABEL[font]="Recommended font: $FONT (install on the terminal's computer)"
+LABEL[font]="Font: $FONT (where the terminal is)"
 LABEL[tmux]='tmux and optional true-colour configuration'
 usage() {
     cat <<EOF
@@ -61,7 +61,53 @@ done
 TARGET=${XDG_CONFIG_HOME:-$HOME/.config}/$APP
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}/$APP
 MIN=0.10.0; [[ "$PROFILE" != ide ]] || MIN=0.11.3
+CALLER_PATH=$PATH
+export PATH="$HOME/.local/bin:$PATH"
 available() { command -v "$1" >/dev/null 2>&1; }
+# The same locations that lua/config/tools.lua adds to the editor's PATH.
+declare -a TOOL_DIRS=("${CARGO_HOME:-$HOME/.cargo}/bin" "${GOROOT:-/usr/local/go}/bin" "$DATA/mason/bin")
+IFS=: read -ra go_roots <<< "${GOPATH:-$HOME/go}"
+for go_root in "${go_roots[@]}"; do TOOL_DIRS+=("$go_root/bin"); done
+found() {
+    available "$1" && return 0
+    local dir
+    for dir in "${TOOL_DIRS[@]}"; do [[ -x "$dir/$1" ]] && return 0; done
+    return 1
+}
+tools_for() {
+    case "$1" in
+        python) printf '%s\n' pyright-langserver ruff ;;
+        web) printf '%s\n' typescript-language-server vscode-html-language-server vscode-css-language-server \
+            vscode-json-language-server yaml-language-server prettierd ;;
+        lua) printf '%s\n' lua-language-server stylua ;;
+        shell) printf '%s\n' bash-language-server shfmt ;;
+        go) printf '%s\n' go gopls ;;
+        rust) printf '%s\n' cargo rustfmt ;;
+        cpp) printf '%s\n' clangd clang-format ;;
+    esac
+}
+all_tools() {
+    local tool
+    while IFS= read -r tool; do found "$tool" || return 1; done < <(tools_for "$1")
+}
+any_tool() {
+    local tool
+    while IFS= read -r tool; do found "$tool" && return 0; done < <(tools_for "$1")
+    return 1
+}
+# True colour may be set directly or in a file that the tmux configuration sources.
+tmux_colour_ok() {
+    local pattern='terminal-(overrides|features).*(Tc|RGB)' conf file
+    for conf in "$HOME/.tmux.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf"; do
+        [[ -f "$conf" ]] || continue
+        grep -Eq "$pattern" "$conf" && return 0
+        while IFS= read -r file; do
+            file=${file/#\~/$HOME}
+            [[ -f "$file" ]] && grep -Eq "$pattern" "$file" && return 0
+        done < <(sed -nE 's/^[[:space:]]*source-file[[:space:]]+(-q[[:space:]]+)?"?([^" ]+)"?.*/\2/p' "$conf")
+    done
+    return 1
+}
 version_ok() {
     local value minimum=$2
     value=$1
@@ -98,28 +144,39 @@ status() {
             while IFS= read -r plugin; do [[ -d "$DATA/lazy/$plugin" ]] || return 1; done \
                 < <(sed -n 's/^  "\([^"]*\)".*/\1/p' "$ROOT/lazy-lock.json") ;;
         parsers) [[ -f "$DATA/lazy/nvim-treesitter/parser/lua.so" ]] ;;
-        python) [[ -d "$DATA/mason/packages/pyright" && -d "$DATA/mason/packages/ruff" ]] ;;
-        web) [[ -d "$DATA/mason/packages/typescript-language-server" && -d "$DATA/mason/packages/prettierd" ]] ;;
-        lua) [[ -d "$DATA/mason/packages/lua-language-server" && -d "$DATA/mason/packages/stylua" ]] ;;
-        shell) [[ -d "$DATA/mason/packages/bash-language-server" && -d "$DATA/mason/packages/shfmt" ]] ;;
-        go) available go && [[ -d "$DATA/mason/packages/gopls" ]] ;;
-        rust) available cargo && available rustfmt ;;
-        cpp) available clangd && available clang-format ;;
-        terminal) available alacritty && [[ -x "$HOME/.local/bin/nvim-ide" ]] ;;
-        clipboard) if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then available wl-copy; else available xclip; fi ;;
-        tmux) available tmux && [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/$APP.conf" ]] ;;
+        python) found python3 && all_tools python ;;
+        web|lua|shell|go|rust|cpp) all_tools "$1" ;;
+        terminal) found alacritty && [[ -x "$HOME/.local/bin/nvim-ide" ]] ;;
+        clipboard)
+            if [[ -n "${WAYLAND_DISPLAY:-}" ]] && found wl-copy; then return 0; fi
+            [[ -n "${DISPLAY:-}" || -z "${WAYLAND_DISPLAY:-}" ]] && { found xclip || found xsel; } ;;
+        tmux) found tmux && tmux_colour_ok ;;
         *) return 1 ;;
     esac
+}
+# Separates "present but incomplete" from "not present at all".
+state() {
+    if status "$1"; then printf 'OK'; return; fi
+    case "$1" in
+        editor) if available nvim; then printf 'old'; return; fi ;;
+        config) if [[ -e "$TARGET" ]]; then printf 'differs'; return; fi ;;
+        plugins) if [[ -d "$DATA/lazy" ]]; then printf 'partial'; return; fi ;;
+        python|web|lua|shell|go|rust|cpp) if any_tool "$1"; then printf 'partial'; return; fi ;;
+        terminal) if found alacritty; then printf 'partial'; return; fi ;;
+        tmux) if found tmux; then printf 'partial'; return; fi ;;
+        font) if available fc-list && fc-list : family | grep -qi 'nerd font'; then printf 'other'; return; fi ;;
+    esac
+    printf 'missing'
 }
 inspect() {
     printf 'nvim-%s setup | config: %s\n' "$PROFILE" "$TARGET"
     printf 'Recommended font: %s, size 13 (the local Alacritty/Kitty profile).\n' "$FONT"
     [[ -z "${SSH_CONNECTION:-}" ]] || printf 'SSH: fonts belong on the client computer displaying this terminal.\n'
-    local id marker
+    local id
     for id in "${IDS[@]}"; do
-        marker=missing; status "$id" && marker=OK
-        printf '%-9s [%-7s] %s\n' "$id" "$marker" "${LABEL[$id]}"
+        printf '%-9s [%-7s] %s\n' "$id" "$(state "$id")" "${LABEL[$id]}"
     done
+    printf 'partial: some parts are present; old: Neovim is too old; differs: another configuration;\nother: a different Nerd Font. Selecting a component installs only what it lacks.\n'
 }
 if [[ "$MODE" == check ]]; then inspect; exit 0; fi
 if [[ "$MODE" == menu ]]; then
@@ -131,12 +188,11 @@ if [[ "$MODE" == menu ]]; then
     if available whiptail && ((DRY == 0 && menu_columns >= 60 && menu_lines >= 16)); then
         options=()
         for id in "${IDS[@]}"; do
-            marker=missing; status "$id" && marker=OK
-            options+=("$id" "[$marker] ${LABEL[$id]}" "${DEFAULT[$id]:-OFF}")
+            options+=("$id" "[$(state "$id")] ${LABEL[$id]}" "${DEFAULT[$id]:-OFF}")
         done
         if ! SELECTION=$(whiptail --title "nvim-$PROFILE setup" --separate-output --checklist \
-            'Space marks components; Enter installs the selection. Existing working tools are kept.' \
-            "$((menu_lines < 26 ? menu_lines - 2 : 24))" "$((menu_columns < 102 ? menu_columns - 2 : 100))" \
+            'Space marks components; Enter installs. Working tools are kept.' \
+            "$((menu_lines < 26 ? menu_lines - 2 : 24))" "$((menu_columns < 90 ? menu_columns - 2 : 88))" \
             "$((menu_lines < 26 ? menu_lines - 10 : 16))" "${options[@]}" 3>&1 1>&2 2>&3); then exit 0; fi
     else
         for id in "${IDS[@]}"; do [[ "${DEFAULT[$id]:-OFF}" != ON ]] || CHOSEN[$id]=1; done
@@ -187,7 +243,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 stamp=$(date +%Y%m%d-%H%M%S).$$
 declare -a packages=()
-need() { available "$1" || packages+=("$2"); }
+need() { found "$1" || packages+=("$2"); }
 need_package() {
     if ! available dpkg-query || [[ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null || true)" != 'install ok installed' ]]; then
         packages+=("$1")
@@ -236,8 +292,6 @@ link_user() {
     if [[ -L "$HOME/.local/bin/$2" && "$(readlink "$HOME/.local/bin/$2")" == "$1" ]]; then return; fi
     backup "$HOME/.local/bin/$2"; ln -s -- "$1" "$HOME/.local/bin/$2"
 }
-CALLER_PATH=$PATH
-export PATH="$HOME/.local/bin:$PATH"
 if has editor && ! editor_ok; then
     [[ "$(uname -s)" == Linux ]] || { printf 'Automatic binary installation is supported on Linux.\n' >&2; exit 1; }
     case "$(uname -m)" in
@@ -299,7 +353,7 @@ if has config && ! config_ok; then
         fi
     fi
 fi
-if has tmux; then
+if has tmux && ! tmux_colour_ok; then
     tmux_dir=${XDG_CONFIG_HOME:-$HOME/.config}/tmux
     mkdir -p "$tmux_dir"
     snippet=$tmux_dir/$APP.conf
@@ -363,11 +417,19 @@ if [[ "$PROFILE" == ide ]] && has parsers; then
 fi
 if [[ "$PROFILE" == ide ]]; then
     mason=()
-    has python && mason+=(pyright ruff)
-    has web && mason+=(typescript-language-server html-lsp css-lsp json-lsp yaml-language-server prettierd)
-    has lua && mason+=(lua-language-server stylua)
-    has shell && mason+=(bash-language-server shfmt)
-    has go && mason+=(gopls)
+    add_mason() { found "$2" || mason+=("$1"); }
+    if has python; then add_mason pyright pyright-langserver; add_mason ruff ruff; fi
+    if has web; then
+        add_mason typescript-language-server typescript-language-server
+        add_mason html-lsp vscode-html-language-server
+        add_mason css-lsp vscode-css-language-server
+        add_mason json-lsp vscode-json-language-server
+        add_mason yaml-language-server yaml-language-server
+        add_mason prettierd prettierd
+    fi
+    if has lua; then add_mason lua-language-server lua-language-server; add_mason stylua stylua; fi
+    if has shell; then add_mason bash-language-server bash-language-server; add_mason shfmt shfmt; fi
+    if has go; then add_mason gopls gopls; fi
     if ((${#mason[@]})); then
         cat > "$work/mason.lua" <<'LUA'
 local ok, err = xpcall(function()

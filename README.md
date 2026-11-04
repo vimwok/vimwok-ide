@@ -22,7 +22,9 @@ If the computer has no Git yet, run `sudo apt install git` first. Repeat the sam
 to update later.
 
 The script shows what is already installed and what is missing, with the usual choices
-preselected. In the checklist, Space toggles a component and Enter installs the selection;
+preselected. Besides `OK` and `missing`, it reports `partial` (some parts are present), `old`
+(Neovim is too old), `differs` (another configuration) and `other` (a different Nerd Font);
+selecting a component installs only what it lacks. In the checklist, Space toggles a component and Enter installs the selection;
 in the numbered menu, type a number to toggle and `i` to install. Then it:
 
 - asks before installing missing system packages with apt;
