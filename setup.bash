@@ -187,13 +187,22 @@ if [[ "$MODE" == menu ]]; then
     [[ "$menu_lines" =~ ^[0-9]+$ ]] || menu_lines=24
     if available whiptail && ((DRY == 0 && menu_columns >= 60 && menu_lines >= 16)); then
         options=()
+        id_width=0; item_width=0
         for id in "${IDS[@]}"; do
-            options+=("$id" "[$(state "$id")] ${LABEL[$id]}" "${DEFAULT[$id]:-OFF}")
+            item="[$(state "$id")] ${LABEL[$id]}"
+            options+=("$id" "$item" "${DEFAULT[$id]:-OFF}")
+            if ((${#id} > id_width)); then id_width=${#id}; fi
+            if ((${#item} > item_width)); then item_width=${#item}; fi
         done
+        # Fit the dialog to its longest row and the prompt instead of a fixed size.
+        dialog_width=$((id_width + item_width + 12))
+        if ((dialog_width < 67)); then dialog_width=67; fi
+        if ((dialog_width > menu_columns - 2)); then dialog_width=$((menu_columns - 2)); fi
+        list_height=${#IDS[@]}
+        if ((list_height > menu_lines - 10)); then list_height=$((menu_lines - 10)); fi
         if ! SELECTION=$(whiptail --title "nvim-$PROFILE setup" --separate-output --checklist \
             'Space marks components; Enter installs. Working tools are kept.' \
-            "$((menu_lines < 26 ? menu_lines - 2 : 24))" "$((menu_columns < 90 ? menu_columns - 2 : 88))" \
-            "$((menu_lines < 26 ? menu_lines - 10 : 16))" "${options[@]}" 3>&1 1>&2 2>&3); then exit 0; fi
+            "$((list_height + 8))" "$dialog_width" "$list_height" "${options[@]}" 3>&1 1>&2 2>&3); then exit 0; fi
     else
         for id in "${IDS[@]}"; do [[ "${DEFAULT[$id]:-OFF}" != ON ]] || CHOSEN[$id]=1; done
         while true; do
