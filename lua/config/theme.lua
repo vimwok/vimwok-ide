@@ -1,6 +1,24 @@
+local managed = package.loaded.nvim_profile
+if managed and managed.enabled("skin-pack") then
+    local browser = require("nvim_skin_pack.browser")
+    return {
+        pick = browser.pick,
+        setup = function()
+            browser.setup({
+                telescope = true, default = managed.theme() or "catppuccin-mocha",
+                before_pick = function()
+                    require("lazy").load({
+                        plugins = { "catppuccin", "tokyonight.nvim", "gruvbox-material", "kanagawa.nvim", "nord.nvim", "onedark.nvim" },
+                    })
+                end,
+            })
+        end,
+    }
+end
 -- Load only the selected theme at startup; alternatives load when browsing themes.
 local M = {}
-local default_theme = "catppuccin-mocha"
+local profile = package.loaded.nvim_profile
+local default_theme = (profile and profile.theme()) or "catppuccin-mocha"
 local saved_path = vim.fn.stdpath("state") .. "/colorscheme"
 local plugins = { "catppuccin", "tokyonight.nvim", "gruvbox-material", "kanagawa.nvim", "nord.nvim", "onedark.nvim" }
 
@@ -51,6 +69,7 @@ function M.setup()
         end
     end
     if not pcall(vim.cmd.colorscheme, theme) then vim.cmd.colorscheme(default_theme) end
+    if profile and not profile.enabled("skin-pack") then return end
     vim.api.nvim_create_user_command("ThemeSwitcher", function() M.pick(false) end, {})
     vim.api.nvim_create_user_command("ThemeSwitcherPermanent", function() M.pick(true) end, {})
     vim.api.nvim_create_user_command("ThemeInfo", function() vim.notify("Theme: " .. (vim.g.colors_name or "default")) end, {})

@@ -1,4 +1,6 @@
 -- Native terminal buffers, reused by project and task without an extra plugin.
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("terminal-tools") then return require("nvim_terminal_tools") end
 local M = {}
 local terminals = {}
 local function open(key, argv, direction)

@@ -1,3 +1,4 @@
+if package.loaded.nvim_profile then return require("nvim_smart_tabs.tabs_list") end
 -- ~/.config/nvim/lua/config/tabs-list.lua
 -- Independent tabs list window with search filtering.
 

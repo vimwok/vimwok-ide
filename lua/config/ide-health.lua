@@ -1,3 +1,15 @@
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("diagnostics") then
+    local view = require("nvim_diagnostics.health_view")
+    view.setup({
+        collect = require("config.health-report").collect,
+        refresh = function()
+            require("config.python-venv").refresh()
+            require("config.tools").setup_path()
+        end,
+    })
+    return view
+end
 -- A read-only, bilingual view of tools required by the configured features.
 local M = {}
 local current

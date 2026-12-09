@@ -3,13 +3,22 @@
 
 -- Release version.
 local release_version = "v2.8.0"
+local profile = package.loaded.nvim_profile
 
 return {
     "nvimdev/dashboard-nvim",
+    enabled = not profile or profile.enabled("start-screen"),
     event = "VimEnter",
     cmd = "Dashboard",
     dependencies = {"nvim-tree/nvim-web-devicons"},
     config = function()
+        if profile then
+            local search = profile.enabled("project-search") and require("nvim_project_search") or {}
+            return require("nvim_start_screen.developer").setup({
+                release = release_version, recent = search.recent, grep = search.grep,
+                replace = search.replace and function() search.replace(false) end,
+            })
+        end
         local db = require("dashboard")
 
         -- NVim version.

@@ -1,3 +1,4 @@
+if package.loaded.nvim_profile then return require("nvim_editor_core.safe_save") end
 -- Saving must report real write errors and must never reload away unsaved text.
 local M = {}
 function M.write_buffer(buf, path)

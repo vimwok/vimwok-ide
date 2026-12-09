@@ -1,3 +1,4 @@
+if package.loaded.nvim_profile then return require("nvim_editor_core.swap") end
 -- Inspect configured swap directories without loading buffers or triggering read hooks.
 local M = {}
 local function normalize(path)

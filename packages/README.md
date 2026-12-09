@@ -1,0 +1,27 @@
+# Package catalog
+
+Run `bash setup.sh` from the root of the nvim-ide checkout. It verifies and installs the module snapshots selected by the profile. Dev and Custom use the desktop configuration at the repository root. Server uses the native configuration in `profiles/server/`. The developer profile restores active third-party providers at the revisions in `lazy-lock.json`.
+
+The catalog records each module's availability, preset defaults, local dependencies, third-party providers, and recommended tool groups. The interactive checklist combines recommendations from the selected modules and their module dependencies. Modules live in separate `nvim-<id>` repositories and expose Lua modules under `nvim_<id>` with underscores in place of hyphens. Install a module on Neovim's runtime path and see its repository README when composing another configuration. Modules can use a shared editor core, picker or another declared dependency.
+
+The installed `profile.conf` holds the selection. To override default keys in the same app directory, create `local.lua`.
+
+```lua
+return {
+    keys = {
+        ["search.files"] = "<leader>fp",
+        ["search.buffer.replace"] = false,
+        ["tabs.list"] = "<leader>tL",
+    },
+}
+```
+
+`Space fr` reviews project search results before applying replacements to buffers. The server profile uses quickfix for review. The developer profile uses the Telescope provider.
+
+## Local development
+
+With the module checkouts alongside nvim-ide, run `bin/build-package-bundles` to regenerate the deterministic archives and `SHA256SUMS`. Use `bash setup.sh --profile server --bundle .. --offline` to install directly from the local package checkouts, or omit `--bundle` to test the distribution a user receives.
+
+Run `sha256sum -c SHA256SUMS` in this directory to verify the snapshots. The installed `profile.lock` records the selected modules and their content hashes.
+
+Before building bundles, run `nvim -l bin/build-key-reference.lua` from nvim-ide to refresh both IDE references and the shortcut section of each module README from the Lua registries. Each installed module includes its README under `pack/nvim-profile/opt/nvim-<id>/`.

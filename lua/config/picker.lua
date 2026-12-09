@@ -1,4 +1,5 @@
 -- Shared Telescope selector; callbacks run exactly once, including cancellation.
+if package.loaded.nvim_profile then return require("nvim_picker") end
 local M = {}
 function M.select(items, opts, on_choice)
     opts = opts or {}

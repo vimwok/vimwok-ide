@@ -1,10 +1,22 @@
 -- Native LSP lifecycle: incremental changes, shared project clients and lazy filetypes.
+local profile = package.loaded.nvim_profile
 return {
     "neovim/nvim-lspconfig",
+    enabled = not profile or profile.enabled("language-tools"),
     event = { "BufReadPre", "BufNewFile" },
     cmd = { "LanguageToolsInstall", "LspInstall", "LspUninstall" },
     dependencies = { "hrsh7th/cmp-nvim-lsp" },
     config = function()
+        if profile then
+            return require("nvim_language_tools").setup({
+                capabilities = require("cmp_nvim_lsp").default_capabilities(),
+                schemas = function() return require("schemastore").json.schemas() end,
+                load_installer = function()
+                    require("lazy").load({ plugins = { "mason.nvim" } })
+                    require("mason-lspconfig").setup({ ensure_installed = {}, automatic_enable = false })
+                end,
+            })
+        end
         local python = require("config.python-venv")
         local servers = {
             pyright = {

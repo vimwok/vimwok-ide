@@ -1,4 +1,5 @@
 -- Prefer project tools, then executable paths (including Mason's bin directory).
+if package.loaded.nvim_profile then return require("nvim_editor_core.tools") end
 local M = {}
 function M.setup_path()
     local separator = vim.fn.has("win32") == 1 and ";" or ":"

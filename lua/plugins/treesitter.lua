@@ -1,10 +1,13 @@
 -- The master branch is the compatible API for Neovim 0.11; main requires 0.12.
+local profile = package.loaded.nvim_profile
 return {
     "nvim-treesitter/nvim-treesitter",
+    enabled = not profile or profile.enabled("syntax"),
     branch = "master",
     lazy = false,
     build = ":TSUpdate",
     config = function()
+        if profile then return require("nvim_syntax").setup() end
         require("nvim-treesitter.configs").setup({
             ensure_installed = {}, auto_install = false,
             highlight = { enable = true, additional_vim_regex_highlighting = false,

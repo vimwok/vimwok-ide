@@ -8,12 +8,10 @@ for _, provider in ipairs({ "python3", "perl", "ruby", "node" }) do
     local name = "loaded_" .. provider .. "_provider"
     if not enabled_providers[provider] and vim.g[name] == nil then vim.g[name] = 0 end
 end
-vim.loader.enable()
--- Tool discovery does not require loading Mason's registry on the first file.
-require("config.tools").setup_path()
 vim.g.mapleader = " "
 vim.g.maplocalleader = ","
 vim.opt.termguicolors = true
+vim.o.winborder = "rounded"
 vim.opt.background = "dark"
 vim.opt.mouse = "a"
 vim.opt.mousemodel = "extend"
@@ -38,22 +36,67 @@ vim.g.format_on_save = vim.g.format_on_save == true
 -- Keyboard positions: mac (і=b, и=s) or windows (і=s, и=b).
 vim.g.nvim_ide_ukrainian_layout = vim.g.nvim_ide_ukrainian_layout
     or vim.env.NVIM_IDE_UKRAINIAN_LAYOUT or "mac"
-require("config.langmap").setup()
-require("config.performance").setup()
-require("config.filetype-settings").setup()
-require("config.filetype-settings").setup_commands()
-require("config.line-numbers").setup()
-require("config.highlights").setup()
-require("config.floating-windows").setup()
+if vim.fn.filereadable(vim.fn.stdpath("config") .. "/profile.lock") == 1 then
+    local profile = require("nvim_profile")
+    profile.setup({
+        is_large = function(buf) return require("config.performance").is_large(buf) end,
+        search_filetype = "nvim_ide_search",
+        save_buffer = function(buf, path) return require("config.safe-save").write_buffer(buf, path) end,
+        safe_root = require("config.project").safe_root,
+        check_buffer = function(buf) return require("config.performance").check(buf) end,
+        picker = "telescope",
+        project_tree = {
+            backend = "nvim-tree",
+            load = function() require("lazy").load({ plugins = { "nvim-tree.lua" } }) end,
+        },
+        project_search = { backend = "telescope" },
+        terminal = { python = function() return require("config.python-venv").python() end },
+        undo = { backend = "undotree" },
+        formatters = {
+            python = function() return vim.g.nvim_ide_python_formatter end,
+            web = function() return vim.g.nvim_ide_web_formatter end,
+        },
+        tabs = {
+            on_last_close = function()
+                if vim.fn.exists(":Dashboard") == 2 then vim.cmd("Dashboard") end
+            end,
+            move_modified = function() return vim.g.nvim_ide_move_modified_tabs ~= false end,
+        },
+    })
+    profile.langmap(vim.g.nvim_ide_ukrainian_layout)
+else
+    require("config.langmap").setup()
+end
+-- Tool discovery does not require loading Mason's registry on the first file.
+local profile = package.loaded.nvim_profile
+local tools = require("config.tools")
+if profile then tools.configure({ python = require("config.python-venv").python }) end
+tools.setup_path()
+require("config.performance").setup(profile and {
+    bytes = function() return vim.g.nvim_ide_large_file_bytes end,
+    lines = function() return vim.g.nvim_ide_large_file_lines end,
+} or nil)
+if profile then
+    require("nvim_editor_settings").setup()
+    if profile.enabled("editor-ui") then require("nvim_editor_ui").setup() end
+else
+    require("config.filetype-settings").setup()
+    require("config.filetype-settings").setup_commands()
+    require("config.line-numbers").setup()
+    require("config.highlights").setup()
+    require("config.floating-windows").setup()
+end
 require("config.nvim-tabs").setup()
-require("config.python-venv").setup()
+if not profile or profile.enabled("language-tools") then require("config.python-venv").setup() end
 require("config.sessions").setup()
-require("config.formatting").setup()
+if not profile then require("config.formatting").setup() end
 require("config.keymaps").setup()
 
 -- Bootstrap once; ordinary starts use the installed plugin cache.
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
+local allow_install = not package.loaded.nvim_profile or vim.env.NVIM_PROFILE_INSTALL == "1"
 if not vim.uv.fs_stat(lazypath) then
+    if not allow_install then error("IDE plugins are missing. Run setup.sh --sync for this profile.") end
     local result = vim.fn.system({ "git", "clone", "--filter=blob:none",
         "--branch=stable", "https://github.com/folke/lazy.nvim.git", lazypath })
     if vim.v.shell_error ~= 0 then error("Cannot install lazy.nvim: " .. result) end
@@ -68,8 +111,17 @@ if not vim.uv.fs_stat(lazypath) then
     end
 end
 vim.opt.rtp:prepend(lazypath)
+-- Detect a new file before lazy plugins replay BufNewFile or FileType.
+vim.cmd("filetype on")
 require("lazy").setup("plugins", {
     defaults = { lazy = true },
+    install = { missing = allow_install },
+    -- A second editor can read a half-written bytecode file on a cold 0.11 cache.
+    performance = {
+        cache = { enabled = false },
+        reset_packpath = not package.loaded.nvim_profile,
+        rtp = { reset = not package.loaded.nvim_profile },
+    },
     rocks = { enabled = false },
     checker = { enabled = false },
     change_detection = { enabled = false, notify = false },

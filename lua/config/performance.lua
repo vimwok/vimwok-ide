@@ -1,3 +1,4 @@
+if package.loaded.nvim_profile then return require("nvim_editor_core.performance") end
 -- One cheap buffer classification shared by all expensive integrations.
 local M = {}
 

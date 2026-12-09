@@ -1,4 +1,5 @@
 -- Native :mksession with one store; deletion also prevents automatic recreation.
+if package.loaded.nvim_profile then return require("nvim_workspaces") end
 local M = {}
 local disabled, managed = {}, {}
 local store = require("config.state")

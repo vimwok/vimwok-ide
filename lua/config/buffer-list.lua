@@ -1,3 +1,4 @@
+if package.loaded.nvim_profile then return require("nvim_smart_tabs.buffer_list") end
 -- Select existing buffers by identity; never reload unsaved text from disk.
 local M = {}
 local footer_ns = vim.api.nvim_create_namespace("OpenFilesFooter")

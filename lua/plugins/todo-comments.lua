@@ -1,8 +1,10 @@
 -- ~/.config/nvim/lua/plugins/todo-comments.lua
 -- Highlight and search for TODO, FIXME, NOTE, etc.
 
+local profile = package.loaded.nvim_profile
 return {
     "folke/todo-comments.nvim",
+    enabled = not profile or profile.enabled("project-search"),
     dependencies = { "nvim-lua/plenary.nvim" },
     cmd = { "TodoTelescope", "TodoQuickFix" },
     config = function()

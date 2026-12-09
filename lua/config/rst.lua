@@ -1,3 +1,5 @@
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("document-view") then return require("nvim_document_view.rst") end
 -- RST decoration is buffer-local and visits only the visible lines.
 local M = {}
 local ns = vim.api.nvim_create_namespace("rst-render")

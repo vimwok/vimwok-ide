@@ -1,3 +1,4 @@
+if package.loaded.nvim_profile then return require("nvim_editor_core.state") end
 -- Atomic state writes; JSON updates re-read under a short inter-process lock.
 local M = {}
 local uv = vim.uv

@@ -1,8 +1,10 @@
 -- ~/.config/nvim/lua/plugins/footer.lua
 -- Flat, fast lualine with Nerd Font icons and zero git shelling.
 
+local profile = package.loaded.nvim_profile
 return {
     "nvim-lualine/lualine.nvim",
+    enabled = not profile or profile.enabled("editor-ui"),
     event = "VeryLazy",
     dependencies = {
         "nvim-tree/nvim-web-devicons",
@@ -10,6 +12,7 @@ return {
         -- "lewis6991/gitsigns.nvim",
     },
     config = function()
+        if profile then return require("nvim_editor_ui.footer").setup({ python = require("config.python-venv").get_current_venv }) end
         local lualine = require("lualine")
         local function color(group, mocha)
             return function()

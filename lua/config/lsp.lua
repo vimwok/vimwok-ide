@@ -1,9 +1,11 @@
 -- Let Neovim handle per-client offset encodings, then open converted locations in tabs.
 local M = {}
 function M.jump(method, fallback)
-    if #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/" .. method }) == 0 then
+    local request = method == "type_definition" and "typeDefinition" or method
+    if #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/" .. request }) == 0 then
         if fallback then
-            vim.cmd.normal({ args = { vim.api.nvim_replace_termcodes(fallback, true, false, true) }, bang = true })
+            local ok, err = pcall(vim.cmd.normal, { args = { vim.keycode(fallback) }, bang = true })
+            if not ok then vim.notify(tostring(err):gsub("^Vim%([^)]*%):", ""), vim.log.levels.WARN) end
         else vim.notify("No language server supports " .. method, vim.log.levels.INFO) end
         return
     end

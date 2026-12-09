@@ -1,3 +1,23 @@
+local profile = package.loaded.nvim_profile
+if profile then
+    local legend = require("nvim_shortcuts_manager.legend")
+    legend.setup({
+        registry = function() return require("config.keymaps") end,
+        layout = function() return vim.g.nvim_ide_ukrainian_layout end,
+        language = function() return vim.g.nvim_ide_help_language end,
+        set_language = function(language) vim.g.nvim_ide_help_language = language end,
+        reference = function()
+            local sections = {}
+            for _, section in ipairs(require("config.keymap-reference")) do
+                if not section.package or profile.enabled(section.package) then
+                    sections[#sections + 1] = section
+                end
+            end
+            return sections
+        end,
+    })
+    return legend
+end
 -- A read-only reference, built on demand without loading the actions it describes.
 local M = {}
 local namespace = vim.api.nvim_create_namespace("KeymapHelp")
@@ -67,12 +87,21 @@ local function sections()
         result[#result + 1], by_group[key] = section, section
     end
     for _, entry in ipairs(registry.entries) do
-        local key = entry[1]:match("^<leader>([a-z])")
+        local key = entry.group or entry[1]:match("^<leader>([a-z])")
         local section = by_group[key] or result[1]
         local mode = type(entry[4]) == "table" and table.concat(entry[4], "/") or entry[4] or "n"
         section.entries[#section.entries + 1] = { entry[1], mode, entry[3], entry.uk or entry[3] }
     end
-    for _, section in ipairs(require("config.keymap-reference")) do result[#result + 1] = section end
+    local profile = package.loaded.nvim_profile
+    for _, section in ipairs(require("config.keymap-reference")) do
+        if section.id ~= "buffer-search" or not profile then
+            result[#result + 1] = section
+        elseif profile.enabled("buffer-search") then
+            result[#result + 1] = vim.tbl_extend("force", section, {
+                en = "Current-file search / replace", uk = "Пошук / заміна в поточному файлі",
+            })
+        end
+    end
     return result
 end
 

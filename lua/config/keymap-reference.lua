@@ -1,6 +1,22 @@
 -- Local menu keys and native essentials supplement the global mapping registry.
 -- This is reference data: reading it never loads plugins or installs mappings.
 return {
+    { id = "mentor-chat", package = "ai-mentor", en = "Mentor chat (Space mm)", uk = "Чат ментора (Пробіл mm)", entries = {
+        { "i", "n", "From the transcript, write a question or follow-up", "Із розмови перейти до введення запитання" },
+        { "<C-s>", "n/i", "Submit your question from the composer", "Надіслати питання з поля введення" },
+        { "<CR>", "n", "Submit from the composer or jump from a citation to source", "Надіслати питання або перейти з посилання до коду" },
+        { "p", "n", "Preview inserting the code from the current reply", "Переглянути вставлення коду з поточної відповіді" },
+        { "<Tab>", "n", "Move from the composer to the transcript or from transcript to code", "Перейти з поля введення до розмови або з розмови до коду" },
+        { "q", "n", "Hide chat and keep the conversation", "Сховати чат і зберегти розмову" },
+    } },
+    { id = "mentor", package = "ai-mentor", en = "Mentor preview and standalone hints", uk = "Перегляд запиту й окремі підказки ментора", entries = {
+        { "y", "n", "Send the exact context shown in the consent preview", "Надіслати точний контекст із перегляду дозволу" },
+        { "y", "n", "Confirm a code insertion in its preview", "Підтвердити вставлення коду в його перегляді" },
+        { "s / h / e", "n", "Ask a guiding question / hint / explanation from the result", "Запитати навідне питання / підказку / пояснення з відповіді" },
+        { "x / p", "n", "Request a learning example / diff for manual review", "Запросити навчальний приклад / diff для ручного перегляду" },
+        { "<CR>", "n", "Return to the cited line in the source", "Повернутися до зазначеного рядка коду" },
+        { "q / <Esc>", "n", "Close preview or standalone result and cancel its pending request", "Закрити перегляд або окрему відповідь і скасувати її запит" },
+    } },
     { id = "native", en = "Native Vim / Neovim essentials", uk = "Основні команди Vim / Neovim", entries = {
         { "h / j / k / l", "n/x/o", "Move left / down / up / right", "Рух ліворуч / вниз / вгору / праворуч" },
         { "w / b / e", "n/x/o", "Next word / previous word / end of word", "Наступне слово / попереднє слово / кінець слова" },
@@ -48,7 +64,7 @@ return {
         { ":%s/{old}/{new}/gc", "n", "Replace a Vim pattern throughout the file with confirmation", "Замінити за шаблоном Vim у всьому файлі з підтвердженням" },
         { ":help index", "n", "Complete native Vim / Neovim key index", "Повний перелік вбудованих клавіш Vim / Neovim" },
     } },
-    { id = "completion", en = "Completion / snippets (Insert / Select)", uk = "Доповнення / сніпети (вставлення / вибір)", entries = {
+    { id = "completion", package = "completion", en = "Completion / snippets (Insert / Select)", uk = "Доповнення / сніпети (вставлення / вибір)", entries = {
         { "<C-Space>", "i", "Request completion suggestions", "Запросити варіанти доповнення" },
         { "<C-n> / <Down>", "i", "Next completion suggestion", "Наступний варіант доповнення" },
         { "<C-p> / <Up>", "i", "Previous completion suggestion", "Попередній варіант доповнення" },
@@ -59,7 +75,7 @@ return {
         { "<C-e>", "i", "Close the completion menu", "Закрити меню доповнення" },
         { "<C-b> / <C-f>", "i", "Scroll completion documentation up / down", "Прокрутити документацію доповнення вгору / вниз" },
     } },
-    { id = "tree", en = "File explorer (Space be / F9)", uk = "Дерево файлів (Space be / F9)", entries = {
+    { id = "tree", package = "project-tree", en = "File explorer (Space be / F9)", uk = "Дерево файлів (Space be / F9)", entries = {
         { "<CR>", "n", "Open file in an IDE tab / toggle directory", "Відкрити файл у вкладці IDE / розгорнути або згорнути каталог" },
         { "t / T", "n", "Toggle directory / collapse all directories", "Розгорнути або згорнути каталог / згорнути всі каталоги" },
         { "C / <C-]>", "n", "Use selected directory as the project root", "Зробити вибраний каталог коренем проєкту" },
@@ -100,7 +116,7 @@ return {
         { "<2-LeftMouse>", "n", "Open with the tree's native action", "Відкрити стандартною дією дерева" },
         { "<2-RightMouse>", "n", "Use selected directory as the root (tree action)", "Зробити вибраний каталог коренем (дія дерева)" },
     } },
-    { id = "history", en = "Project history (Space bh)", uk = "Історія проєктів (Space bh)", entries = {
+    { id = "history", package = "project-tree", en = "Project history (Space bh)", uk = "Історія проєктів (Space bh)", entries = {
         { "/ / i / <Tab>", "n", "Focus the path filter", "Перейти до фільтра шляхів" },
         { "j / k", "n", "Next / previous project", "Наступний / попередній проєкт" },
         { "<CR>", "n/i", "Select the project and change working directory", "Вибрати проєкт і змінити робочий каталог" },
@@ -112,7 +128,7 @@ return {
         { "<C-c>", "i", "Close project history", "Закрити історію проєктів" },
         { "q / <Esc>", "n", "Close project history", "Закрити історію проєктів" },
     } },
-    { id = "buffers", en = "Open files (Space bl / bb / F10)", uk = "Відкриті файли (Space bl / bb / F10)", entries = {
+    { id = "buffers", package = "smart-tabs", en = "Open files (Space bl / bb / F10)", uk = "Відкриті файли (Space bl / bb / F10)", entries = {
         { "Text", "i", "Digits filter any part of buffer IDs; other text filters paths; % current, + unsaved, h hidden", "Цифри фільтрують ID за входженням; інший текст — шляхи; % — поточний, + — незбережений, h — прихований" },
         { "<C-n> / <C-j> / <Down>", "i", "Next file", "Наступний файл" },
         { "<C-p> / <C-k> / <Up>", "i", "Previous file", "Попередній файл" },
@@ -121,18 +137,18 @@ return {
         { "<Esc>", "i", "Leave Insert mode; press again to close", "Вийти з режиму вставлення; натиснути ще раз для закриття" },
         { "q / <Esc>", "n", "Close without changing files or tabs", "Закрити без зміни файлів і вкладок" },
     } },
-    { id = "tabs", en = "Tab list (Space tl / F8)", uk = "Список вкладок (Space tl / F8)", entries = {
+    { id = "tabs", package = "smart-tabs", en = "Tab list (Space tl / F8)", uk = "Список вкладок (Space tl / F8)", entries = {
         { "/ / i / <Tab>", "n", "Focus the tab filter", "Перейти до фільтра вкладок" },
         { "j / k", "n", "Next / previous tab in the list", "Наступна / попередня вкладка у списку" },
         { "<CR>", "n/i", "Switch to the selected tab", "Перейти до вибраної вкладки" },
         { "d", "n", "Close selected tab with unsaved-work protection", "Закрити вибрану вкладку з перевіркою незбережених змін" },
-        { "<Down> / <C-n>", "i", "Next tab while filtering", "Наступна вкладка під час фільтрування" },
-        { "<Up> / <C-p>", "i", "Previous tab while filtering", "Попередня вкладка під час фільтрування" },
+        { "<Down> / <C-n> / <C-j>", "i", "Next tab while filtering", "Наступна вкладка під час фільтрування" },
+        { "<Up> / <C-p> / <C-k>", "i", "Previous tab while filtering", "Попередня вкладка під час фільтрування" },
         { "<Esc> / <Tab>", "i", "Return from filter to the list", "Повернутися з фільтра до списку" },
         { "<C-c>", "i", "Close the tab list", "Закрити список вкладок" },
         { "q / <Esc>", "n", "Close the tab list", "Закрити список вкладок" },
     } },
-    { id = "pickers", en = "Telescope / command legend", uk = "Telescope / легенда команд", entries = {
+    { id = "pickers", package = "picker", en = "Telescope / command legend", uk = "Telescope / легенда команд", entries = {
         { "<C-n> / <C-j> / <Down>", "i", "Next result", "Наступний результат" },
         { "<C-p> / <C-k> / <Up>", "i", "Previous result", "Попередній результат" },
         { "j / k", "n", "Next / previous result", "Наступний / попередній результат" },
@@ -140,10 +156,12 @@ return {
         { "<CR>", "n/i", "Accept result; files open or reuse an IDE tab", "Прийняти результат; файл відкривається у вкладці IDE" },
         { "<Esc>", "i", "Leave Insert mode; press again in Normal mode to close", "Вийти з режиму вставлення; натиснути ще раз у звичайному режимі, щоб закрити" },
         { "<Esc> / q", "n", "Close the picker", "Закрити вікно вибору" },
+    } },
+    { id = "project-replace", package = "project-search", en = "Project replacement results", uk = "Результати заміни в проєкті", entries = {
         { "<C-r>", "i", "Project replacement: replace selected / collected result lines", "Заміна в проєкті: замінити вибрані / зібрані рядки результатів" },
         { "r", "n", "Project replacement: replace selected / collected result lines", "Заміна в проєкті: замінити вибрані / зібрані рядки результатів" },
     } },
-    { id = "buffer-search", en = "Current-file search / replace (Space fs / fc)", uk = "Пошук / заміна в поточному файлі (Space fs / fc)", entries = {
+    { id = "buffer-search", package = "buffer-search", en = "Current-file search / replace (Space fs / fc)", uk = "Пошук / заміна в поточному файлі (Space fs / fc)", entries = {
         { "<C-n> / <C-p>", "n/i", "Preview next / previous match, wrapping through the list", "Переглянути наступний / попередній збіг із переходом по колу" },
         { "<CR>", "i", "Find dialog: jump and close; Replace dialog: move to Replace / replace one", "Пошук: перейти й закрити; заміна: перейти до Replace / замінити один збіг" },
         { "<CR>", "n", "Result list: jump to the match and close", "Список результатів: перейти до збігу й закрити" },
@@ -155,14 +173,20 @@ return {
         { "<Esc> / <C-c>", "n/i", "Close the dialog; completed replacements stay undoable", "Закрити діалог; виконані заміни можна скасувати через undo" },
         { "q", "n", "Close from the result list", "Закрити зі списку результатів" },
     } },
-    { id = "dashboard", en = "Dashboard", uk = "Початковий екран", entries = {
+    { id = "dashboard", package = "start-screen", en = "Dashboard", uk = "Початковий екран", entries = {
         { "f", "n", "Find and replace in project", "Знайти й замінити в проєкті" },
         { "r", "n", "Recent files", "Нещодавні файли" },
         { "g", "n", "Search project text", "Пошук тексту в проєкті" },
         { "n", "n", "New file", "Новий файл" },
         { "q", "n", "Quit editor with confirmation for unsaved changes", "Вийти з редактора з перевіркою незбережених змін" },
     } },
-    { id = "outline", en = "Code outline (Aerial / Space co)", uk = "Структура коду (Aerial / Space co)", entries = {
+    { id = "outline-nav", package = "code-outline", en = "Outline navigation (Space cO)", uk = "Навігація структурою коду (Пробіл cO)", entries = {
+        { "h / l", "n", "Go to the parent / child symbol", "Перейти до батьківського / дочірнього символу" },
+        { "<CR> / <2-LeftMouse>", "n", "Jump to the selected symbol", "Перейти до вибраного символу" },
+        { "<C-v> / <C-s>", "n", "Open the symbol in a vertical / horizontal split", "Відкрити символ у вертикальному / горизонтальному розділенні" },
+        { "q / <Esc> / <C-c>", "n", "Close outline navigation", "Закрити навігацію структурою коду" },
+    } },
+    { id = "outline", package = "code-outline", en = "Code outline (Aerial / Space co)", uk = "Структура коду (Aerial / Space co)", entries = {
         { "? / g?", "n", "Show all active outline mappings", "Показати всі активні клавіші структури коду" },
         { "<CR> / <2-LeftMouse>", "n", "Jump to the selected symbol", "Перейти до вибраного символу" },
         { "<C-v> / <C-s>", "n", "Jump to symbol in a vertical / horizontal split", "Перейти до символу у вертикальному / горизонтальному розділенні" },
@@ -180,20 +204,20 @@ return {
         { "zR / zM", "n", "Expand / collapse all outline symbols", "Розгорнути / згорнути всі символи структури" },
         { "q", "n", "Close the code outline", "Закрити структуру коду" },
     } },
-    { id = "terminal", en = "Terminal buffers", uk = "Буфери термінала", entries = {
+    { id = "terminal", package = "terminal-tools", en = "Terminal buffers", uk = "Буфери термінала", entries = {
         { "<C-\\><C-n>", "t", "Return to Normal mode; native window commands then work", "Повернутися до звичайного режиму й використовувати команди вікон" },
     } },
-    { id = "copilot", en = "Copilot (when enabled)", uk = "Copilot (коли ввімкнено)", entries = {
+    { id = "copilot", package = "copilot", en = "Copilot (when enabled)", uk = "Copilot (коли ввімкнено)", entries = {
         { "<C-g><C-y>", "i", "Accept (copy) the Copilot suggestion", "Прийняти (скопіювати) пропозицію Copilot" },
         { "<C-g><C-n>", "i", "Next Copilot suggestion", "Наступна пропозиція Copilot" },
         { "<C-g><C-p>", "i", "Previous Copilot suggestion", "Попередня пропозиція Copilot" },
         { "<C-g><C-e>", "i", "Dismiss the Copilot suggestion", "Відхилити пропозицію Copilot" },
     } },
-    { id = "fold-preview", en = "Fold preview (zp)", uk = "Перегляд згортки (zp)", entries = {
+    { id = "fold-preview", package = "folding", en = "Fold preview (zp)", uk = "Перегляд згортки (zp)", entries = {
         { "<C-u> / <C-d>", "n", "Scroll fold preview up / down", "Прокрутити перегляд згортки вгору / вниз" },
         { "[ / ]", "n", "Jump to the top / bottom of the fold preview", "Перейти до початку / кінця перегляду згортки" },
     } },
-    { id = "health", en = "IDE health (Space xH)", uk = "Діагностика IDE (Пробіл xH)", entries = {
+    { id = "health", package = "diagnostics", en = "IDE health (Space xH)", uk = "Діагностика IDE (Пробіл xH)", entries = {
         { "/", "n", "Filter features in both languages", "Фільтрувати можливості обома мовами" },
         { "c", "n", "Clear health filter", "Очистити фільтр діагностики" },
         { "r", "n", "Refresh tools for the source project", "Оновити інструменти вихідного проєкту" },
@@ -203,7 +227,7 @@ return {
         { "<CR>", "n", "Read health without running commands", "Читати діагностику без запуску команд" },
         { "q / <Esc>", "n", "Close IDE health", "Закрити діагностику IDE" },
     } },
-    { id = "reference", en = "Keyboard reference (Space h)", uk = "Довідка з клавіш (Space h)", entries = {
+    { id = "reference", package = "shortcuts-manager", en = "Keyboard reference (Space h)", uk = "Довідка з клавіш (Space h)", entries = {
         { "/", "n", "Filter keys and descriptions in both languages; Enter applies", "Фільтрувати клавіші й описи обома мовами; Enter застосовує" },
         { "c", "n", "Clear the reference filter", "Очистити фільтр довідки" },
         { "e / u", "n", "Show English / Ukrainian descriptions", "Показати англійські / українські описи" },

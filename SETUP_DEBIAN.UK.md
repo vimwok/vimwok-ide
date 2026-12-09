@@ -25,9 +25,9 @@ XDG-шляхи. Якщо задано `XDG_CONFIG_HOME` чи інші XDG-змі
 У Debian 12 старіші пакети, зокрема Alacritty з YAML-конфігурацією; перед відповідним
 розділом встанови версію Alacritty з підтримкою TOML (0.13+).
 
-Для автоматичного вибору компонентів і встановлення запусти `bash setup.bash`
-зі склонованого репозиторію. `bash setup.bash --check` перевіряє систему,
-а `--dry-run --install editor,config,plugins,font` показує план без змін.
+Для автоматичного вибору компонентів і встановлення запусти `bash setup.sh`
+зі склонованого репозиторію. `bash setup.sh --profile developer --check` перевіряє систему,
+а `--profile developer --add font --dry-run` показує план без змін.
 Скрипт використовує перевірені архіви з цієї інструкції, зберігає резервну
 копію конфігурації та встановлює мовні інструменти лише для вибраних груп.
 
@@ -132,14 +132,15 @@ export PATH="$HOME/.local/bin:$PATH"
   curl -fL --retry 3 \
     https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/UbuntuMono.zip \
     -o "$font_archive"
-  mkdir -p "$HOME/.local/share/fonts/UbuntuMonoNerdFont"
-  unzip -nq "$font_archive" -d "$HOME/.local/share/fonts/UbuntuMonoNerdFont"
-  fc-cache -f "$HOME/.local/share/fonts/UbuntuMonoNerdFont"
+  font_dir="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/UbuntuMonoNerdFont"
+  mkdir -p "$font_dir"
+  unzip -nq "$font_archive" -d "$font_dir"
+  fc-cache -f "$font_dir"
 )
-fc-match 'UbuntuMono Nerd Font Mono'
+fc-match 'UbuntuMono Nerd Font'
 ```
 
-`fc-match` має показати `UbuntuMono Nerd Font Mono`, а не запасний шрифт на кшталт
+`fc-match` має показати `UbuntuMono Nerd Font`, а не запасний шрифт на кшталт
 DejaVu Sans Mono. Вибери цю точну назву в профілі термінала й відкрий його вікна
 заново. Варіант Mono утримує піктограми в межах термінальних комірок.
 Налаштування Alacritty наведене в кроці 6; можна вибрати іншу
@@ -148,41 +149,14 @@ DejaVu Sans Mono. Вибери цю точну назву в профілі те
 
 ## 4. Клонуй конфігурацію й запусти Neovim
 
-Перед заміною конфігурації закрий інші процеси Neovim. Команди нижче клонують `master`,
-відкладають наявний конфіг у резервну копію й запускають Neovim; якщо клонування не
-вдалося, наявний конфіг лишається на місці. Дані плагінів, сесії, історія
-скасувань і кеш залишаються. Не видаляй `~/.local/share/nvim`, `~/.local/state/nvim`
-чи `~/.cache/nvim` як звичайний крок встановлення.
+Клонуй репозиторій і вибери профіль розробника. Щоб оновити наявний стандартний конфіг, вкажи `--appname nvim`. Встановлювач ставить вибрані пакети, відновлює зафіксовані ревізії зовнішніх провайдерів і зберігає резервну копію попереднього конфігу. Сесії та файли історії скасувань залишаються в каталогах даних профілю.
 
 ```sh
-(
-  set -eu
-  mkdir -p "$HOME/.config"
-  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim.new"
-  if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
-    mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
-  fi
-  mv "$HOME/.config/nvim.new" "$HOME/.config/nvim"
-)
-[ $? -eq 0 ] && nvim
+git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git
+cd nvim-ide
+bash setup.sh --profile developer --appname nvim
+nvim
 ```
-
-Для фіксованої версії заміни `--branch master` на `--branch v2.7.0`; checkout тега
-має відокремлений HEAD та оновлюється вибором іншого тега, а не через pull.
-Перший запуск потребує інтернету для встановлення зафіксованих ревізій плагінів.
-Дочекайся завершення. Відкрий вікно плагінів і віднови зафіксовані в репозиторії
-ревізії плагінів:
-
-```vim
-:Lazy
-:Lazy restore
-```
-
-Дочекайся завершення завдань, вийди через `:qa` і відкрий Neovim заново.
-Плагіни — це не мовні сервери чи команди форматування: їх встановлюємо далі.
-Уникай `:Lazy update` / `:Lazy sync` під час встановлення, якщо потрібні
-перевірені ревізії з `lazy-lock.json`.
-
 
 ## 5. Додай пошук і потрібні мовні інструменти
 
@@ -254,7 +228,7 @@ Node.js також має бути доступним програмам, які
 ```vim
 :ParsersInstall
 :LspInstall pyright lua_ls
-:MasonInstall ruff stylua
+:MasonInstall ruff black isort stylua
 ```
 
 `:ParsersInstall` встановлює налаштований набір парсерів; для меншого набору є
@@ -353,19 +327,19 @@ mkdir -p "$HOME/.config/alacritty"
 size = 13.0
 
 [font.normal]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Regular"
 
 [font.bold]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Bold"
 
 [font.italic]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Italic"
 
 [font.bold_italic]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Bold Italic"
 ```
 
@@ -376,12 +350,8 @@ style = "Bold Italic"
 ```sh
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
 install -m 755 "$HOME/.config/nvim/bin/nvim-ide" "$HOME/.local/bin/nvim-ide"
-nvim_executable=$(readlink -f "$(command -v nvim)")
-nvim_prefix=$(dirname "$(dirname "$nvim_executable")")
-if [ -f "$nvim_prefix/share/icons/hicolor/128x128/apps/nvim.png" ]; then
-  install -Dm644 "$nvim_prefix/share/icons/hicolor/128x128/apps/nvim.png" \
-    "$HOME/.local/share/icons/hicolor/128x128/apps/nvim.png"
-fi
+install -Dm644 "$HOME/.config/nvim/extras/nvim-ide.svg" \
+  "$HOME/.local/share/icons/hicolor/scalable/apps/nvim-ide.svg"
 desktop-file-install \
   --dir="$HOME/.local/share/applications" \
   --set-key=Exec --set-value="\"$HOME/.local/bin/nvim-ide\" %F" \
@@ -503,7 +473,7 @@ command -v nvim
 nvim --version | head -n 1
 rg --version | head -n 1
 cc --version | head -n 1
-fc-match 'UbuntuMono Nerd Font Mono'
+fc-match 'UbuntuMono Nerd Font'
 ```
 
 У Neovim:

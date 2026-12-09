@@ -1,3 +1,5 @@
+local profile = package.loaded.nvim_profile
+if profile then return require("nvim_editor_settings.line_width") end
 -- Preferred display widths, not mandatory limits or automatic paragraph reflow.
 local M = {}
 local widths = {

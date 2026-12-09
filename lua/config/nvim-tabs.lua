@@ -1,4 +1,6 @@
 -- Keep one-file-per-tab navigation while leaving native splits and commands usable.
+local profile = package.loaded.nvim_profile
+if profile then return profile.tabs() end
 local M = {}
 
 local function main_buffer(tab)
@@ -166,7 +168,9 @@ function M.close_saved()
     end
 end
 
-function M.move_tab_right() vim.cmd("+tabmove") end
+function M.move_tab_right()
+    if vim.fn.tabpagenr() < vim.fn.tabpagenr("$") then vim.cmd("+tabmove") end
+end
 function M.move_tab_left()
     if vim.fn.tabpagenr() > 1 then vim.cmd("-tabmove") end
 end

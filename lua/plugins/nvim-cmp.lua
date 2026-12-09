@@ -1,9 +1,12 @@
 -- Completion is buffer-bounded; snippets use Neovim's own snippet engine.
+local profile = package.loaded.nvim_profile
 return {
     "hrsh7th/nvim-cmp",
+    enabled = not profile or profile.enabled("completion"),
     event = "InsertEnter",
     dependencies = { "hrsh7th/cmp-nvim-lsp", "hrsh7th/cmp-buffer", "hrsh7th/cmp-path" },
     config = function()
+        if profile then return require("nvim_completion").setup() end
         local cmp = require("cmp")
         cmp.setup({
             enabled = function() return vim.bo.buftype == "" and not require("config.performance").is_large(0) end,

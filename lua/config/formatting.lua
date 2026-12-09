@@ -1,4 +1,6 @@
 -- Format in memory. External tools receive stdin and never overwrite the file.
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("formatters") then return require("nvim_formatters") end
 local M = {}
 local running = {}
 local warned_formatter = false

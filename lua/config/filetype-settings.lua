@@ -1,3 +1,5 @@
+local profile = package.loaded.nvim_profile
+if profile then return require("nvim_editor_settings.filetype_settings") end
 -- ~/.config/nvim/lua/config/filetype-settings.lua
 -- Indentation lives in ftplugin/*.lua; window profiles must follow the buffer.
 

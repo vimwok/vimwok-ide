@@ -1,4 +1,6 @@
 -- Literal project replacement from reviewed search results, kept in undoable buffers.
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("project-search") then return require("nvim_project_search.replace") end
 local M = {}
 vim.api.nvim_create_autocmd("BufWinEnter", {
     group = vim.api.nvim_create_augroup("ReplacementBuffers", { clear = true }),

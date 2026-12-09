@@ -8,49 +8,43 @@ version 2 uses native Neovim facilities for sessions, terminals, comments and sn
 
 ## Installation
 
-On Debian or Ubuntu, paste this into a terminal as your normal user:
+Clone the repository and run its installer on Linux or macOS as your normal user.
 
 ```sh
-cd /tmp
-rm -rf nvim-ide
 git clone https://gitlab.com/orbisgloria/nvim-ide.git
 cd nvim-ide
-bash setup.bash
+bash setup.sh
 ```
 
-If the computer has no Git yet, run `sudo apt install git` first. Repeat the same commands
-to update later.
+Run `./setup.sh` or `./setup.bash`. The first screen, **Profiles**, offers three choices.
 
-The script shows what is already installed and what is missing, with the usual choices
-preselected. Besides `OK` and `missing`, it reports `partial` (some parts are present), `old`
-(Neovim is too old), `differs` (another configuration) and `other` (a different Nerd Font);
-selecting a component installs only what it lacks. In the checklist, Space toggles a component and Enter installs the selection;
-in the numbered menu, type a number to toggle and `i` to install. Then it:
+- **Dev** installs the desktop configuration with all development modules.
+- **Server** installs the separate console configuration from `profiles/server/` for Neovim 0.10+. It works offline using native Neovim features and bundled server-compatible Lua modules.
+- **Custom** uses the same desktop configuration as Dev. Choose optional modules on the **Modules** screen or leave just the required core.
 
-- asks before installing missing system packages with apt;
-- installs Neovim 0.11.5 into `~/.local` if yours is missing or too old;
-- moves an existing `~/.config/nvim` to `~/.config/nvim.backup.<time>`;
-- moves plugins of another configuration to `~/.local/share/nvim/lazy.backup.<time>`,
-  keeping sessions and other data;
-- installs the plugins from `lazy-lock.json` and the syntax parsers.
+Dev and Server open **Dependencies** directly. Custom opens it after module selection. Server commands and shortcuts are documented in `profiles/server/README.md`.
 
-When it finishes, it prints the command that starts the editor. Install the font on the
-computer displaying the terminal and select it in the terminal profile: icons do not
-appear until the font is selected.
+The dependencies screen preselects tools recommended by the resolved modules and shows their detected status on this computer. For example, `syntax` selects parsers and `language-tools` selects language groups. Required components appear above the list. Confirming the plan also approves its listed system packages. Press Space to toggle an item and Enter to review the install plan. The text menu uses numbered choices. A command-line Custom install applies the same recommendations to newly selected modules. Use `--remove` to skip individual tool groups. Subsequent syncs keep the saved choices.
 
-### Installer options
+`--check` reports the OS, version and component status. `--dry-run` prints the install plan and the command for missing system packages. Setup supports APT, DNF, pacman and Homebrew. On macOS, setup can install Homebrew and its Bash and coreutils prerequisites. For builds it opens Apple’s Command Line Tools installer when needed. Finish the Apple dialog to continue. Offline installation on macOS requires the Homebrew prerequisites to be present. Use `--yes` to approve system packages for unattended installs. On Linux sudo handles the administrator password.
+
+Dev and Custom require Neovim 0.11.3+. Setup restores the desktop plugins for the selected features. When syncing an older server-based Custom installation, setup records it as Server in the same app directory and keeps its module selection.
 
 ```sh
-bash setup.bash --check
-bash setup.bash --dry-run --install editor,config,plugins,font
-bash setup.bash --install editor,config,plugins
+bash setup.sh --profile developer --check
+bash setup.sh --profile developer --remove git-signs --add tmux --dry-run
+bash setup.sh --profile server --offline
+bash setup.sh --profile custom --add project-tree,buffer-search
+bash setup.sh --sync --appname nvim-ide
 ```
 
-`--check` and `--dry-run` do not modify the system. The menu uses whiptail when
-available, otherwise a numbered terminal checklist. Space toggles components;
-Enter installs the selection. Language runtimes and tools are installed only
-for the selected language groups. `--appname nvim-ide` installs beside another
-configuration; start it with `NVIM_APPNAME=nvim-ide nvim`.
+Setup installs a terminal command for each profile in `~/.local/bin`. Run `nvim-ide-cli` for Dev, `nvim-ide-server` for Server or `nvim-ide-custom-cli` for Custom. Each accepts Neovim arguments, for example `nvim-ide-server /etc/hosts`. Pass `--appname nvim` to update a default installation in place. Setup keeps a backup of the previous configuration and prompts before installing missing OS packages. Offline setup uses an existing compatible Neovim.
+
+When replacing a configuration, setup prints the path of the sibling backup directory `<appname>.backup.<timestamp>.<pid>`. If startup validation fails after replacement, setup restores the previous directory.
+
+In a graphical session, Dev and Custom preselect **terminal** and **clipboard** on the **Dependencies** screen. The terminal component installs Alacritty, a font, a command in `~/.local/bin` and an application shortcut with its own icon. Linux installs the shortcut in the XDG applications directory. macOS installs it in `~/Applications`. Each profile opens its own configuration. Use `--add terminal` to select it explicitly or `--remove terminal` to skip it. With no system clipboard provider, the copy and paste shortcuts use Neovim’s unnamed register.
+
+Run `--sync` after editing `profile.conf` in the installed app directory. Put user key overrides in `local.lua`. [Package catalog and development sources](packages/README.md)
 
 ### Adding language support
 
@@ -59,7 +53,7 @@ Select language groups in the installer, or install tools later inside Neovim:
 ```vim
 :ParsersInstall
 :LspInstall pyright lua_ls
-:MasonInstall ruff stylua
+:MasonInstall ruff black isort stylua
 ```
 
 These commands are a Python/Lua starting set. `:LanguageToolsInstall` installs
@@ -164,6 +158,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `Space e` | Editing and clipboard |
 | `Space f` | Finding and replacing |
 | `Space g` | Git |
+| `Space m` | Mentor chat and code review |
 | `Space o` | Tool managers and configuration |
 | `Space r` | Running terminals and REPLs |
 | `Space t` | Tabs |
@@ -171,88 +166,67 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `Space w` | Workspaces and sessions |
 | `Space x` | Checks and diagnostics |
 
+<!-- package-keys -->
+### nvim-ide
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>bn` | n | Next buffer |
+| `<leader>bp` | n | Previous buffer |
+| `<leader>bd` | n | Delete buffer |
+| `<leader>ed` | n/x | Delete without yanking |
+| `<leader>ec` | n/x | Change without yanking |
+| `<leader>ey` | n/x | Copy to clipboard |
+| `<leader>ep` | n/x | Paste from clipboard |
+| `<leader>ea` | n | Copy entire document |
+| `<leader>ej` | x | Move selection down |
+| `<leader>ek` | x | Move selection up |
+| `<leader>ol` | n | Plugin manager |
+| `<leader>om` | n | Language tool manager |
+| `<leader>oc` | n | Open editor configuration |
+| `<leader>uw` | n | Toggle wrapping |
+| `<leader>ul` | n | Toggle whitespace marks |
+| `<leader>xx` | n | Line diagnostics |
+| `<leader>xi` | n | LSP health |
+| `<leader>xh` | n | Editor health |
+| `gl` | n | Line diagnostics |
+| `<` | x | Indent selection left |
+| `>` | x | Indent selection right |
+| `<Esc>` | n | Clear search highlight |
+
+### nvim-editor-core
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>xL` | n | Buffer performance mode |
+| `<F2>` | n/i | Save file |
+
+### nvim-shortcuts-manager
+
 | Key | Mode | Action |
 | --- | --- | --- |
 | `<leader><leader>` | n | Search commands |
 | `<leader>?` | n | Browse key groups |
 | `<leader>h` | n | Keyboard reference |
-| `<leader>:` | n | Search Ex commands |
-| `<leader>bb` | n | Find buffer |
-| `<leader>bl` | n | Open file list |
-| `<leader>bn` | n | Next buffer |
-| `<leader>bp` | n | Previous buffer |
-| `<leader>bd` | n | Delete buffer |
-| `<leader>be` | n | File explorer |
-| `<leader>bh` | n | Project history |
-| `<leader>ca` | n/x | Code action |
-| `<leader>cr` | n | Rename symbol |
-| `<leader>cd` | n | Go to definition in tab |
-| `<leader>cD` | n | Go to declaration in tab |
-| `<leader>ci` | n | Go to implementation in tab |
-| `<leader>ct` | n | Go to type definition in tab |
-| `<leader>ch` | n | Signature help |
-| `<leader>cs` | n | Document symbols |
-| `<leader>cS` | n | Grouped document symbols |
-| `<leader>cw` | n | Workspace symbols |
-| `<leader>co` | n | Toggle code outline |
-| `<leader>cO` | n | Outline navigation |
-| `<leader>cva` | n | Detect Python environment |
-| `<leader>cvc` | n | Select Python environment |
-| `<leader>cvd` | n | Use system Python |
-| `<leader>cvs` | n | Python environment status |
-| `<leader>cvf` | n | Refresh Python environment |
-| `<leader>cpt` | n | Toggle Copilot |
-| `<leader>cps` | n | Copilot status |
-| `<leader>cpa` | n | Copilot setup |
-| `<leader>cpx` | n | Copilot sign out |
-| `<leader>df` | n | Format document |
-| `<leader>di` | n | Sort Python imports |
-| `<leader>db` | n | Format Python with Black |
-| `<leader>ds` | n | Toggle format on save |
-| `<leader>dx` | n | Trim trailing whitespace |
-| `<leader>d2` | n | Use two-space indentation |
-| `<leader>d4` | n | Use four-space indentation |
-| `<leader>dt` | n | Use tab indentation |
-| `<leader>dS` | n | Convert tabs to spaces |
-| `<leader>dT` | n | Convert spaces to tabs |
-| `<leader>dI` | n | Show indentation settings |
-| `<leader>dr` | n | Toggle Markdown / RST rendering |
-| `<leader>ed` | n/x | Delete without yanking |
-| `<leader>ec` | n/x | Change without yanking |
-| `<leader>ey` | n/x | Yank to system clipboard |
-| `<leader>ep` | n/x | Paste system clipboard |
-| `<leader>ea` | n | Yank entire document |
-| `<leader>eu` | n | Undo history |
-| `<leader>ej` | x | Move selection down |
-| `<leader>ek` | x | Move selection up |
-| `<leader>ff` | n | Find files |
-| `<leader>fg` | n | Search project text |
-| `<leader>fG` | n | Search including ignored files |
-| `<leader>fo` | n | Recent files |
-| `<leader>fh` | n | Find help |
-| `<leader>fs` | n | Find text in current file |
-| `<leader>fc` | n | Replace text in current file |
-| `<leader>fr` | n | Find and replace in project |
-| `<leader>fR` | n | Find and replace including ignored files |
-| `<leader>fw` | n | Replace current word in project |
-| `<leader>fj` | n/x/o | Flash jump |
-| `<leader>fJ` | n/x/o | Flash syntax selection |
-| `<leader>gs` | n/x | Stage Git hunk |
-| `<leader>gr` | n/x | Reset Git hunk |
-| `<leader>gp` | n | Preview Git hunk |
-| `<leader>gb` | n | Blame current line |
-| `<leader>gd` | n | Diff current file |
-| `<leader>gt` | n | Toggle line blame |
-| `<leader>ol` | n | Plugin manager |
-| `<leader>om` | n | Language tool manager |
-| `<leader>oc` | n | Open editor configuration |
-| `<leader>rf` | n | Floating terminal |
-| `<leader>rh` | n | Horizontal terminal |
-| `<leader>rv` | n | Vertical terminal |
-| `<leader>rp` | n | Python REPL |
-| `<leader>rn` | n | Node REPL |
-| `<leader>rd` | n | Django shell |
-| `<leader>rr` | n | Django development server |
+
+#### Keyboard reference (Space h)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `/` | n | Filter keys and descriptions in both languages; Enter applies |
+| `c` | n | Clear the reference filter |
+| `e / u` | n | Show English / Ukrainian descriptions |
+| `]] / [[` | n | Next / previous section |
+| `g/` | n | Native search within the displayed reference; n / N repeat |
+| `q / <Esc>` | n | Close the keyboard reference |
+| `<CR>` | n | Read only; does not execute the described action |
+
+### nvim-smart-tabs
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>bb` | n | Buffer list |
+| `<leader>bl` | n | Buffer list |
 | `<leader>tn` | n | New tab |
 | `<leader>tq` | n | Close current tab |
 | `<leader>tQ` | n | Discard and close current tab |
@@ -262,13 +236,60 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<leader>th` | n | Move tab left |
 | `<leader>tj` | n | Move tab right |
 | `<leader>ta` | n | Quit editor |
-| `<leader>ut` | n | Preview and select theme |
-| `<leader>us` | n | Select and save theme |
-| `<leader>ui` | n | Current theme |
-| `<leader>uI` | n | Toggle indent guides |
-| `<leader>uw` | n | Toggle wrapping |
-| `<leader>ul` | n | Toggle whitespace marks |
-| `<leader>uc` | n | Toggle column guide |
+| `<F5>` | n | Previous tab |
+| `<F6>` | n | Next tab |
+| `<F8>` | n | Tab list |
+| `<F10>` | n | Buffer list |
+
+#### Open files (Space bl / bb / F10)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `Text` | i | Digits filter any part of buffer IDs; other text filters paths; % current, + unsaved, h hidden |
+| `<C-n> / <C-j> / <Down>` | i | Next file |
+| `<C-p> / <C-k> / <Up>` | i | Previous file |
+| `j / k` | n | Next / previous file |
+| `<CR>` | n/i | Open the selected match in its existing window or a tab |
+| `<Esc>` | i | Leave Insert mode; press again to close |
+| `q / <Esc>` | n | Close without changing files or tabs |
+
+#### Tab list (Space tl / F8)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `/ / i / <Tab>` | n | Focus the tab filter |
+| `j / k` | n | Next / previous tab in the list |
+| `<CR>` | n/i | Switch to the selected tab |
+| `d` | n | Close selected tab with unsaved-work protection |
+| `<Down> / <C-n> / <C-j>` | i | Next tab while filtering |
+| `<Up> / <C-p> / <C-k>` | i | Previous tab while filtering |
+| `<Esc> / <Tab>` | i | Return from filter to the list |
+| `<C-c>` | i | Close the tab list |
+| `q / <Esc>` | n | Close the tab list |
+
+### nvim-picker
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>:` | n | Search Ex commands |
+| `<leader>fh` | n | Find help |
+
+#### Telescope / command legend
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<C-n> / <C-j> / <Down>` | i | Next result |
+| `<C-p> / <C-k> / <Up>` | i | Previous result |
+| `j / k` | n | Next / previous result |
+| `<Tab> / <S-Tab>` | n/i | Toggle result selection and move down / up |
+| `<CR>` | n/i | Accept result; files open or reuse an IDE tab |
+| `<Esc>` | i | Leave Insert mode; press again in Normal mode to close |
+| `<Esc> / q` | n | Close the picker |
+
+### nvim-workspaces
+
+| Key | Mode | Action |
+| --- | --- | --- |
 | `<leader>ws` | n | Save session |
 | `<leader>wr` | n | Restore session |
 | `<leader>wl` | n | Restore last session |
@@ -277,41 +298,405 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<leader>wL` | n | Import legacy session |
 | `<leader>ww` | n | Find workspace |
 | `<leader>wa` | n | Add workspace |
-| `<leader>xx` | n | Line diagnostics |
-| `<leader>xb` | n | Buffer diagnostics |
-| `<leader>xw` | n | Workspace diagnostics |
-| `<leader>xq` | n | Quickfix list |
-| `<leader>xl` | n | Location list |
+
+### nvim-buffer-search
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>fs` | n | Find text in current file |
+| `<leader>fc` | n | Replace text in current file |
+
+#### Current-file search / replace (Space fs / fc)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<C-n> / <C-p>` | n/i | Preview next / previous match, wrapping through the list |
+| `<CR>` | i | Find dialog: jump and close; Replace dialog: move to Replace / replace one |
+| `<CR>` | n | Result list: jump to the match and close |
+| `<C-r>` | n/i | Replace the current match and advance |
+| `<C-a>` | n/i | Replace all matches in the current buffer |
+| `<Tab> / <S-Tab>` | n/i | Next / previous field or result list |
+| `<C-u>` | i | Clear the active input field |
+| `j / k` | n | Result list: next / previous match |
+| `<Esc> / <C-c>` | n/i | Close the dialog; completed replacements stay undoable |
+| `q` | n | Close from the result list |
+
+### nvim-project-tree
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>be` | n | File explorer |
+| `<leader>bh` | n | Project history |
+| `<F9>` | n | File explorer |
+
+#### File explorer (Space be / F9)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<CR>` | n | Open file in an IDE tab / toggle directory |
+| `t / T` | n | Toggle directory / collapse all directories |
+| `C / <C-]>` | n | Use selected directory as the project root |
+| `B` | n | Use the working directory as the root |
+| `P / -` | n | Use the parent directory as the root |
+| `gR` | n | Enter a new root path |
+| `R` | n | Refresh the file tree |
+| `H / I` | n | Toggle hidden / Git-ignored files |
+| `F / f` | n | Start filtering filenames |
+| `X` | n | Clear the filename filter |
+| `n / a` | n | Create a file or directory |
+| `d / <Del>` | n/x | Delete selected file or directory |
+| `r` | n | Rename file or directory |
+| `c / x / p` | n | Copy / cut / paste file or directory |
+| `y / Y / gy / ge` | n | Copy filename / relative path / absolute path / basename |
+| `<BS>` | n | Close the current directory |
+| `<Tab>` | n | Preview file |
+| `<C-v> / <C-x>` | n | Open in a vertical / horizontal split |
+| `<C-t>` | n | Open in a new tab using the tree's native action |
+| `<C-e>` | n | Open in place of the tree window |
+| `<C-k>` | n | Show file information |
+| `<C-r> / e / u` | n | Rename directory part / basename / full path |
+| `> / < / J / K` | n | Next / previous / last / first sibling |
+| `[c / ]c` | n | Previous / next Git change in the tree |
+| `[e / ]e` | n | Previous / next diagnostic in the tree |
+| `m` | n/x | Toggle a file bookmark |
+| `M` | n | Show only bookmarked files |
+| `bd / bt / bmv` | n | Delete / trash / move bookmarked files |
+| `D` | n/x | Move selected files to trash when a trash command is available |
+| `E / W` | n | Expand / collapse all directories |
+| `L` | n | Toggle grouping of empty directories |
+| `U` | n | Toggle custom file filters |
+| `o / O` | n | Open with the tree's native action / without window picker |
+| `. / s` | n | Run a command on the node / open with a system application |
+| `S` | n | Search for a node in the tree |
+| `g?` | n | Show all active tree mappings |
+| `q / <Esc>` | n | Close the explorer |
+| `<2-LeftMouse>` | n | Open with the tree's native action |
+| `<2-RightMouse>` | n | Use selected directory as the root (tree action) |
+
+#### Project history (Space bh)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `/ / i / <Tab>` | n | Focus the path filter |
+| `j / k` | n | Next / previous project |
+| `<CR>` | n/i | Select the project and change working directory |
+| `d` | n | Remove the selected project from history |
+| `C` | n | Clear all project history after confirmation |
+| `<Down> / <C-n> / <C-j>` | i | Next project while filtering |
+| `<Up> / <C-p> / <C-k>` | i | Previous project while filtering |
+| `<Esc> / <Tab>` | i | Return from filter to the list |
+| `<C-c>` | i | Close project history |
+| `q / <Esc>` | n | Close project history |
+
+### nvim-project-search
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>ff` | n | Find files |
+| `<leader>fg` | n | Search project text |
+| `<leader>fG` | n | Search including ignored files |
+| `<leader>fo` | n | Recent files |
+| `<leader>fr` | n | Find and replace in project |
+| `<leader>fR` | n | Find and replace including ignored files |
+| `<leader>fw` | n | Replace current word in project |
 | `<leader>xt` | n | Find TODO comments |
 | `<leader>xT` | n | Find TODO / FIXME |
+| `]t` | n | Next TODO |
+| `[t` | n | Previous TODO |
+
+#### Project replacement results
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<C-r>` | i | Project replacement: replace selected / collected result lines |
+| `r` | n | Project replacement: replace selected / collected result lines |
+
+### nvim-terminal-tools
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>rf` | n | Floating terminal |
+| `<leader>rh` | n | Horizontal terminal |
+| `<leader>rv` | n | Vertical terminal |
+| `<leader>rp` | n | Python REPL |
+| `<leader>rn` | n | Node REPL |
+| `<leader>rd` | n | Django shell |
+| `<leader>rr` | n | Django development server |
+
+#### Terminal buffers
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<C-\><C-n>` | t | Return to Normal mode; native window commands then work |
+
+### nvim-formatters
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>df` | n | Format document |
+| `<leader>di` | n | Sort Python imports |
+| `<leader>db` | n | Format Python with Black |
+| `<leader>ds` | n | Toggle format on save |
+| `<leader>dx` | n | Trim trailing whitespace |
 | `<leader>xp` | n | Python tools status |
-| `<leader>xi` | n | LSP health |
-| `<leader>xh` | n | Editor / terminal health |
-| `<leader>xH` | n | Language tools and feature health |
-| `<leader>xL` | n | Buffer performance mode |
-| `<F2>` | n/i | Save file |
-| `<F5>` | n | Previous tab |
-| `<F6>` | n | Next tab |
-| `<F7>` | n | Document symbols |
-| `<F8>` | n | Tab list |
-| `<F9>` | n | File explorer |
-| `<F10>` | n | Buffer list |
+
+### nvim-language-tools
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>ca` | n/x | Code action |
+| `<leader>cr` | n | Rename symbol |
+| `<leader>cd` | n | Go to definition in tab |
+| `<leader>cD` | n | Go to declaration in tab |
+| `<leader>ci` | n | Go to implementation in tab |
+| `<leader>ct` | n | Go to type definition in tab |
+| `<leader>ch` | n | Signature help |
+| `<leader>cw` | n | Workspace symbols |
+| `<leader>cva` | n | Detect Python environment |
+| `<leader>cvc` | n | Select Python environment |
+| `<leader>cvd` | n | Use system Python |
+| `<leader>cvs` | n | Python environment status |
+| `<leader>cvf` | n | Refresh Python environment |
 | `gd` | n | Go to definition in tab |
 | `gD` | n | Go to declaration in tab |
 | `gri` | n | Go to implementation in tab |
 | `grt` | n | Go to type definition in tab |
-| `gl` | n | Line diagnostics |
 | `<C-LeftMouse>` | n | Go to definition in tab |
+
+### nvim-skin-pack
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>ut` | n | Select theme |
+| `<leader>us` | n | Select and save theme |
+| `<leader>ui` | n | Current theme |
+
+### nvim-git-signs
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>gs` | n/x | Stage Git hunk |
+| `<leader>gr` | n/x | Reset Git hunk |
+| `<leader>gp` | n | Preview Git hunk |
+| `<leader>gb` | n | Blame current line |
+| `<leader>gd` | n | Diff current file |
+| `<leader>gt` | n | Toggle line blame |
+| `]c` | n | Next Git hunk |
+| `[c` | n | Previous Git hunk |
+
+### nvim-start-screen
+
+#### Dashboard
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `f` | n | Find and replace in project |
+| `r` | n | Recent files |
+| `g` | n | Search project text |
+| `n` | n | New file |
+| `q` | n | Quit editor with confirmation for unsaved changes |
+
+### nvim-undo-browser
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>eu` | n | Undo history |
+
+### nvim-editor-settings
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>d2` | n | Use two-space indentation |
+| `<leader>d4` | n | Use four-space indentation |
+| `<leader>dt` | n | Use tab indentation |
+| `<leader>dS` | n | Convert tabs to spaces |
+| `<leader>dT` | n | Convert spaces to tabs |
+| `<leader>dI` | n | Show indentation settings |
+| `<leader>uc` | n | Toggle column guide |
+
+### nvim-editor-ui
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>uI` | n | Toggle indent guides |
+
+### nvim-syntax
+
+Highlighting runs automatically. Use `:ParsersInstall` to install parsers.
+
+### nvim-completion
+
+#### Completion / snippets (Insert / Select)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<C-Space>` | i | Request completion suggestions |
+| `<C-n> / <Down>` | i | Next completion suggestion |
+| `<C-p> / <Up>` | i | Previous completion suggestion |
+| `<Tab>` | i/s | Accept current / first suggestion, otherwise next snippet placeholder |
+| `<S-Tab>` | i/s | Previous snippet placeholder |
+| `<CR>` | i/s | Accept an explicitly selected suggestion, otherwise newline |
+| `<C-y>` | i | Accept an explicitly selected completion suggestion |
+| `<C-e>` | i | Close the completion menu |
+| `<C-b> / <C-f>` | i | Scroll completion documentation up / down |
+
+### nvim-folding
+
+| Key | Mode | Action |
+| --- | --- | --- |
 | `zR` | n | Open all folds |
 | `zM` | n | Close all folds |
 | `zr` | n | Reduce fold level |
 | `zm` | n | Fold one more level |
 | `zp` | n | Preview fold |
-| `]t` | n | Next TODO |
-| `[t` | n | Previous TODO |
-| `]c` | n | Next Git hunk |
-| `[c` | n | Previous Git hunk |
-| `<Esc>` | n | Clear search highlight |
+
+#### Fold preview (zp)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<C-u> / <C-d>` | n | Scroll fold preview up / down |
+| `[ / ]` | n | Jump to the top / bottom of the fold preview |
+
+### nvim-code-outline
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>cs` | n | Document symbols |
+| `<leader>cS` | n | Grouped document symbols |
+| `<leader>co` | n | Toggle code outline |
+| `<leader>cO` | n | Outline navigation |
+| `<F7>` | n | Document symbols |
+
+#### Outline navigation (Space cO)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `h / l` | n | Go to the parent / child symbol |
+| `<CR> / <2-LeftMouse>` | n | Jump to the selected symbol |
+| `<C-v> / <C-s>` | n | Open the symbol in a vertical / horizontal split |
+| `q / <Esc> / <C-c>` | n | Close outline navigation |
+
+#### Code outline (Aerial / Space co)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `? / g?` | n | Show all active outline mappings |
+| `<CR> / <2-LeftMouse>` | n | Jump to the selected symbol |
+| `<C-v> / <C-s>` | n | Jump to symbol in a vertical / horizontal split |
+| `p` | n | Preview the symbol in the source window |
+| `<C-j> / <C-k>` | n | Next / previous symbol and preview it |
+| `{ / }` | n | Previous / next symbol |
+| `[[ / ]]` | n | Previous / next symbol at a higher level |
+| `o / za` | n | Toggle symbol subtree |
+| `O / zA` | n | Toggle symbol subtree recursively |
+| `l / zo` | n | Expand symbol subtree |
+| `L / zO` | n | Expand symbol subtree recursively |
+| `h / zc` | n | Collapse symbol subtree |
+| `H / zC` | n | Collapse symbol subtree recursively |
+| `zr / zm` | n | Increase / decrease outline expansion depth |
+| `zR / zM` | n | Expand / collapse all outline symbols |
+| `q` | n | Close the code outline |
+
+### nvim-document-view
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>dr` | n | Toggle Markdown / RST rendering |
+
+### nvim-diagnostics
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>xb` | n | Buffer diagnostics |
+| `<leader>xw` | n | Workspace diagnostics |
+| `<leader>xq` | n | Quickfix list |
+| `<leader>xl` | n | Location list |
+| `<leader>xH` | n | Language tools and feature health |
+
+#### IDE health (Space xH)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `/` | n | Filter features in both languages |
+| `c` | n | Clear health filter |
+| `r` | n | Refresh tools for the source project |
+| `e / u` | n | Switch health language to English / Ukrainian |
+| `[[ / ]]` | n | Previous / next health section |
+| `g/` | n | Native search in health text |
+| `<CR>` | n | Read health without running commands |
+| `q / <Esc>` | n | Close IDE health |
+
+### nvim-jump
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>fj` | n/x/o | Flash jump |
+| `<leader>fJ` | n/x/o | Flash syntax selection |
+
+### nvim-copilot
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>cpt` | n | Toggle Copilot |
+| `<leader>cps` | n | Copilot status |
+| `<leader>cpa` | n | Copilot setup |
+| `<leader>cpx` | n | Copilot sign out |
+
+#### Copilot (when enabled)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<C-g><C-y>` | i | Accept (copy) the Copilot suggestion |
+| `<C-g><C-n>` | i | Next Copilot suggestion |
+| `<C-g><C-p>` | i | Previous Copilot suggestion |
+| `<C-g><C-e>` | i | Dismiss the Copilot suggestion |
+
+### nvim-ai-mentor
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `<leader>cmh` | n | Mentor guiding question |
+| `<leader>cmh` | x | Mentor question about selection |
+| `<leader>cmr` | n | Mentor code review |
+| `<leader>cmr` | x | Mentor review selection |
+| `<leader>cme` | n | Mentor explain code |
+| `<leader>cme` | x | Mentor explain selection |
+| `<leader>cml` | n | Mentor local diagnostics |
+| `<leader>mm` | n | Open or hide Mentor chat |
+| `<leader>mf` | n | Explain the enclosing function and its callers |
+| `<leader>mf` | x | Explain the selected lines in chat |
+| `<leader>ms` | n | Explain the symbol under the cursor and its uses |
+| `<leader>mr` | n | Review the enclosing function |
+| `<leader>mr` | x | Review the selected lines in chat |
+| `<leader>mt` | n | Suggest tests for the enclosing function |
+| `<leader>mt` | x | Suggest tests for the selected lines |
+| `<leader>mw` | n | Propose code for the current file |
+| `<leader>mi` | n | Preview inserting proposed code |
+| `<leader>mn` | n | Start a new Mentor conversation |
+| `<leader>mx` | n | Cancel the pending Mentor request |
+
+#### Mentor chat (Space mm)
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `i` | n | From the transcript, write a question or follow-up |
+| `<C-s>` | n/i | Submit your question from the composer |
+| `<CR>` | n | Submit from the composer or jump from a citation to source |
+| `p` | n | Preview inserting the code from the current reply |
+| `<Tab>` | n | Move from the composer to the transcript or from transcript to code |
+| `q` | n | Hide chat and keep the conversation |
+
+#### Mentor preview and standalone hints
+
+| Key | Mode | Action |
+| --- | --- | --- |
+| `y` | n | Send the exact context shown in the consent preview |
+| `y` | n | Confirm a code insertion in its preview |
+| `s / h / e` | n | Ask a guiding question / hint / explanation from the result |
+| `x / p` | n | Request a learning example / diff for manual review |
+| `<CR>` | n | Return to the cited line in the source |
+| `q / <Esc>` | n | Close preview or standalone result and cancel its pending request |
+<!-- /package-keys -->
 
 ### Native editing and local menus
 
@@ -343,6 +728,21 @@ current IDE tab with a save/discard/cancel prompt; `:Q!` discards its changes.
 - Copilot remains optional and disabled initially. `Space cpt` enables it;
   `Space cpa` configures authentication. Insert-mode `Ctrl-g Ctrl-y` accepts,
   `Ctrl-g Ctrl-n`/`Ctrl-g Ctrl-p` cycle, `Ctrl-g Ctrl-e` dismisses suggestions.
+- The developer profile includes the `ai-mentor` module.
+  `Space mm` opens the right-hand chat.
+  From code, `Space mf` explains the enclosing function and its callers, while
+  `Space ms` explains the symbol under the cursor. See the **Mentor** group
+  in `Space h` for the other actions. In the preview, press `y` to send the
+  displayed context or `q` to cancel. Press `i` in the transcript to compose a
+  follow-up, `Ctrl-S` to submit it, or `Enter` on a citation to jump to code.
+  The chat renders Markdown automatically. `Space dr` toggles its formatting.
+  `Space mw` asks for code. `Space mi` or `p` on a write reply opens the
+  insertion preview. `y` confirms the buffer edit. `u` undoes it.
+  `q` hides the chat and keeps the conversation for that tab and project.
+  The key is read from `OPENAI_API_KEY` or the explicitly configured plugin
+  `.env`. Active mode (`:Mentor mode active`) adds local diagnostic indicators
+  without background API requests. See the plugin README for prompts, privacy
+  and budgets. `:checkhealth mentor` checks the local setup.
 
 ## Language support
 
@@ -535,8 +935,9 @@ Import sorting and formatting share the same fallback width. An invalid Python
 formatter preference warns once and falls back to Ruff instead of interrupting saves.
 If Ruff is absent, installed isort/Black tools are used.
 `Space di` sorts imports with Ruff or isort; `Space db` explicitly requests Black.
-To prefer the previous pipeline, set `vim.g.nvim_ide_python_formatter = "black"`
-before setup and install `black isort` in the project environment. Ruff is used
+The installer’s Python group includes Ruff, Black and isort. A project environment can supply its own versions.
+To use isort and Black by default, set `vim.g.nvim_ide_python_formatter = "black"`
+before setup. Ruff is used
 as a formatter here; no additional background lint server is enabled.
 Trailing whitespace is removed only by `Space dx`; Markdown hard breaks survive
 ordinary saves. Formatting Django templates is deliberately left to native commands.

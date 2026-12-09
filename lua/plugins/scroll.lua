@@ -1,10 +1,13 @@
 -- ~/.config/nvim/lua/plugins/scroll.lua
 -- Minimal scrollbar for visual file size indication.
 
+local profile = package.loaded.nvim_profile
 return {
     "petertriho/nvim-scrollbar",
+    enabled = not profile or profile.enabled("editor-ui"),
     event = { "BufReadPost", "BufNewFile" },
     config = function()
+        if profile then return require("nvim_editor_ui.scrollbar").setup() end
         require("scrollbar").setup({
             -- Show scrollbar only when needed
             show = true,

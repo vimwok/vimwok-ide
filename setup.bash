@@ -2,9 +2,25 @@
 # Inspect the host, choose components, and install only the selected ones.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-PROFILE=easy
+if [[ -z "${NVIM_SETUP_SOURCE:-}" && -f "$ROOT/setup.sh" ]]; then
+    exec "$BASH" "$ROOT/setup.sh" "$@"
+fi
+ROOT=${NVIM_SETUP_SOURCE:-$ROOT}
+os=$(uname -s)
+manager=manual
+case "$os" in
+    Darwin) host="macOS $(sw_vers -productVersion)"; manager=brew ;;
+    Linux)
+        host=$(uname -sr)
+        if [[ -r /etc/os-release ]]; then host=$(. /etc/os-release; echo "${PRETTY_NAME:-Linux}"); fi
+        for candidate in apt-get dnf pacman; do
+            if command -v "$candidate" >/dev/null; then manager=$candidate; break; fi
+        done ;;
+    *) host=$(uname -sr) ;;
+esac
+PROFILE=ide-server
 [[ ! -f "$ROOT/lua/plugins/dashboard.lua" ]] || PROFILE=ide
-APP=nvim-easy
+APP=nvim-ide-server
 [[ "$PROFILE" != ide ]] || APP=nvim
 MODE=menu
 SELECTION=
@@ -16,23 +32,27 @@ LABEL[editor]='Compatible Neovim (keeps a compatible version)'
 LABEL[config]='Editor configuration (backs up the existing one)'
 DEFAULT[editor]=ON; DEFAULT[config]=ON
 if [[ "$PROFILE" == ide && -z "${SSH_CONNECTION:-}" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then DEFAULT[font]=ON; fi
+PARSERS=(python javascript typescript tsx vue go c cpp dockerfile bash markdown markdown_inline gitignore htmldjango lua json yaml html css scss rst toml vim vimdoc)
 if [[ "$PROFILE" == ide ]]; then
-    IDS+=(plugins parsers python web lua shell go rust cpp terminal clipboard)
+    IDS+=(plugins parsers python web lua shell go rust cpp node terminal clipboard)
     LABEL[plugins]='Restore the editor plugins from lazy-lock.json'
-    LABEL[parsers]='Tree-sitter syntax parsers (requires a C compiler)'
-    LABEL[python]='Python: interpreter, venv, pyright and Ruff'
-    LABEL[web]='Web: Node.js, JS/TS/HTML/CSS/JSON/YAML, prettierd'
+    LABEL[parsers]='Tree-sitter parsers (C compiler)'
+    LABEL[python]='Python: interpreter, venv, Pyright, Ruff, Black and isort'
+    LABEL[web]='Node.js, web language servers, prettierd'
     LABEL[lua]='Lua: language server and StyLua'
     LABEL[shell]='Shell: bash-language-server and shfmt'
     LABEL[go]='Go: Go toolchain, gofmt and gopls'
     LABEL[rust]='Rust: Cargo and rustfmt'
     LABEL[cpp]='C/C++: clangd and clang-format'
+    LABEL[node]='Node.js 22+ (Copilot, Python, Web, Shell)'
     LABEL[terminal]='Alacritty, font profile and desktop launcher'
     LABEL[clipboard]='Clipboard (wl-clipboard on Wayland, xclip on X11)'
     DEFAULT[plugins]=ON; DEFAULT[parsers]=ON
 fi
-IDS+=(font tmux)
-LABEL[font]="Font: $FONT (where the terminal is)"
+IDS+=(rg ruff font tmux)
+LABEL[rg]='ripgrep'
+LABEL[ruff]='Ruff formatter and linter'
+LABEL[font]="$FONT"
 LABEL[tmux]='tmux and optional true-colour configuration'
 usage() {
     cat <<EOF
@@ -43,12 +63,14 @@ Without arguments: checklist (whiptail, or a plain terminal menu).
 --dry-run     Show the selected plan without performing it.
 --appname     XDG configuration name (default: $APP).
 Components: ${IDS[*]}
-Easy installs no plugins, language runtimes or parsers and has no build steps.
+Server installs no external plugins, language runtimes or parsers and has no build steps.
 Downloads are pinned and checked with SHA-256. OS packages use apt on Debian/Ubuntu.
 EOF
 }
 while (($#)); do
     case "$1" in
+        --yes) NVIM_SETUP_YES=1; shift ;;
+        --dependency-status) MODE=states; SELECTION=$2; shift 2 ;;
         --check) MODE=check; shift ;;
         --install) [[ $# -ge 2 ]] || { usage >&2; exit 2; }; MODE=install; SELECTION=$2; shift 2 ;;
         --dry-run) DRY=1; shift ;;
@@ -60,6 +82,11 @@ done
 [[ "$APP" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || { printf 'Invalid app name\n' >&2; exit 2; }
 TARGET=${XDG_CONFIG_HOME:-$HOME/.config}/$APP
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}/$APP
+case "$APP" in
+    nvim|nvim-ide) launcher_id=nvim-ide; launcher_title='Neovim IDE' ;;
+    nvim-ide-custom) launcher_id=$APP; launcher_title='Neovim IDE (Custom)' ;;
+    *) launcher_id=nvim-ide-profile-$APP-gui; launcher_title="Neovim IDE ($APP)" ;;
+esac
 MIN=0.10.0; [[ "$PROFILE" != ide ]] || MIN=0.11.3
 CALLER_PATH=$PATH
 export PATH="$HOME/.local/bin:$PATH"
@@ -76,12 +103,12 @@ found() {
 }
 tools_for() {
     case "$1" in
-        python) printf '%s\n' pyright-langserver ruff ;;
+        python) printf '%s\n' pyright-langserver ruff black isort ;;
         web) printf '%s\n' typescript-language-server vscode-html-language-server vscode-css-language-server \
-            vscode-json-language-server yaml-language-server prettierd ;;
+            vscode-json-language-server yaml-language-server vue-language-server emmet-ls docker-langserver marksman prettierd ;;
         lua) printf '%s\n' lua-language-server stylua ;;
         shell) printf '%s\n' bash-language-server shfmt ;;
-        go) printf '%s\n' go gopls ;;
+        go) printf '%s\n' go gofmt gopls ;;
         rust) printf '%s\n' cargo rustfmt ;;
         cpp) printf '%s\n' clangd clang-format ;;
     esac
@@ -119,37 +146,72 @@ editor_ok() {
     version=$(nvim --version | sed -n '1s/.*v\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
     [[ -n "$version" ]] && version_ok "$version" "$MIN"
 }
+node_ok() {
+    available node && version_ok "$(node -p 'process.versions.node')" 22.0.0
+}
+python_venv_ok() {
+    available python3 && python3 -c 'import ensurepip, venv' >/dev/null 2>&1
+}
 font_ok() {
     available fc-match && [[ "$(fc-match -f '%{family}' "$FONT")" == *"$FONT"* ]]
 }
 config_ok() {
     [[ -f "$TARGET/init.lua" ]] && cmp -s "$ROOT/init.lua" "$TARGET/init.lua" || return 1
     local file dir
-    for dir in lua ftplugin after; do
+    if [[ -f "$ROOT/profile.lock" ]]; then
+        cmp -s "$ROOT/profile.lock" "$TARGET/profile.lock" || return 1
+        cmp -s "$ROOT/profile.conf" "$TARGET/profile.conf" || return 1
+    fi
+    for dir in lua ftplugin after pack extras bin packages; do
         [[ -d "$ROOT/$dir" ]] || continue
         while IFS= read -r -d '' file; do
             cmp -s "$file" "$TARGET/${file#"$ROOT/"}" || return 1
         done < <(find "$ROOT/$dir" -type f -print0)
     done
-    if [[ -f "$ROOT/lazy-lock.json" ]]; then cmp -s "$ROOT/lazy-lock.json" "$TARGET/lazy-lock.json" || return 1; fi
-    if [[ "$PROFILE" == easy && -f "$TARGET/lua/plugins.lua" ]]; then return 1; fi
+    for file in lazy-lock.json README.md README.UK.md SETUP_DEBIAN.md SETUP_DEBIAN.UK.md; do
+        [[ ! -f "$ROOT/$file" ]] || cmp -s "$ROOT/$file" "$TARGET/$file" || return 1
+    done
+    if [[ "$PROFILE" == ide-server && -f "$TARGET/lua/plugins.lua" ]]; then return 1; fi
+}
+plugin_required() {
+    local lock=$ROOT/profile.lock
+    [[ -f "$lock" ]] || lock=$TARGET/profile.lock
+    [[ -f "$lock" ]] || return 0
+    local skip
+    skip=$(sed -n 's/^skip_plugins=//p' "$lock")
+    [[ ",$skip," != *",$1,"* ]]
 }
 status() {
     case "$1" in
         editor) editor_ok ;;
         config) config_ok ;;
         font) font_ok ;;
+        node) node_ok ;;
+        rg|ruff) found "$1" ;;
         plugins)
             [[ -f "$DATA/lazy/lazy.nvim/lua/lazy/init.lua" ]] || return 1
-            while IFS= read -r plugin; do [[ -d "$DATA/lazy/$plugin" ]] || return 1; done \
+            while IFS= read -r plugin; do
+                if plugin_required "$plugin"; then [[ -d "$DATA/lazy/$plugin" ]] || return 1; fi
+            done \
                 < <(sed -n 's/^  "\([^"]*\)".*/\1/p' "$ROOT/lazy-lock.json") ;;
-        parsers) [[ -f "$DATA/lazy/nvim-treesitter/parser/lua.so" ]] ;;
-        python) found python3 && all_tools python ;;
-        web|lua|shell|go|rust|cpp) all_tools "$1" ;;
-        terminal) found alacritty && [[ -x "$HOME/.local/bin/nvim-ide" ]] ;;
+        parsers)
+            local parser
+            for parser in "${PARSERS[@]}"; do [[ -f "$DATA/lazy/nvim-treesitter/parser/$parser.so" ]] || return 1; done ;;
+        python) node_ok && python_venv_ok && all_tools python ;;
+        web|shell) node_ok && all_tools "$1" ;;
+        lua|go|rust|cpp) all_tools "$1" ;;
+        terminal)
+            found alacritty && [[ -x "$HOME/.local/bin/$launcher_id" ]] || return 1
+            if [[ "$os" == Darwin ]]; then
+                [[ -f "$HOME/Applications/$launcher_title.app/Contents/Info.plist" ]]
+            else
+                local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+                [[ -f "$data_home/applications/$launcher_id.desktop"
+                    && -f "$data_home/icons/hicolor/scalable/apps/nvim-ide.svg" ]]
+            fi ;;
         clipboard)
-            if [[ -n "${WAYLAND_DISPLAY:-}" ]] && found wl-copy; then return 0; fi
-            [[ -n "${DISPLAY:-}" || -z "${WAYLAND_DISPLAY:-}" ]] && { found xclip || found xsel; } ;;
+            if [[ "$os" == Darwin ]]; then found pbcopy && found pbpaste; return; fi
+            if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then found wl-copy && found wl-paste; else found xclip || found xsel; fi ;;
         tmux) found tmux && tmux_colour_ok ;;
         *) return 1 ;;
     esac
@@ -158,6 +220,7 @@ status() {
 state() {
     if status "$1"; then printf 'OK'; return; fi
     case "$1" in
+        node) if available node; then printf 'old'; return; fi ;;
         editor) if available nvim; then printf 'old'; return; fi ;;
         config) if [[ -e "$TARGET" ]]; then printf 'differs'; return; fi ;;
         plugins) if [[ -d "$DATA/lazy" ]]; then printf 'partial'; return; fi ;;
@@ -178,7 +241,15 @@ inspect() {
     done
     printf 'partial: some parts are present; old: Neovim is too old; differs: another configuration;\nother: a different Nerd Font. Selecting a component installs only what it lacks.\n'
 }
-if [[ "$MODE" == check ]]; then inspect; exit 0; fi
+if [[ "$MODE" == states ]]; then
+    IFS=, read -ra requested <<< "$SELECTION"
+    for id in "${requested[@]}"; do
+        printf '%s\t%s\t%s\n' "$id" "$(state "$id")" "${LABEL[$id]}"
+    done
+    exit 0
+fi
+printf 'Host: %s (%s), package manager: %s\n' "$host" "$(uname -m)" "$manager"
+if [[ "$MODE" == check ]]; then inspect; [[ -n "$SELECTION" ]] || exit 0; DRY=1; fi
 if [[ "$MODE" == menu ]]; then
     if [[ ! -t 0 ]]; then usage >&2; exit 2; fi
     menu_columns=${COLUMNS:-$(tput cols 2>/dev/null || printf 80)}
@@ -230,6 +301,7 @@ for id in ${SELECTION//,/ }; do
     CHOSEN[$id]=1
 done
 has() { [[ -n "${CHOSEN[$1]:-}" ]]; }
+needs_node() { has node || has python || has web || has shell; }
 if [[ "$PROFILE" == ide ]]; then
     for id in parsers python web lua shell go; do
         if has "$id"; then CHOSEN[plugins]=1; fi
@@ -243,17 +315,42 @@ for id in "${IDS[@]}"; do
     if has "$id"; then
         marker=install; status "$id" && marker='already present / check'
         printf '  [%s] %s: %s\n' "$marker" "$id" "${LABEL[$id]}"
+        if [[ "$marker" == install ]]; then
+            missing_tools=()
+            while IFS= read -r tool; do found "$tool" || missing_tools+=("$tool"); done < <(tools_for "$id")
+            if ((${#missing_tools[@]})); then printf '    Missing: %s\n' "${missing_tools[*]}"; fi
+        fi
     fi
 done
 printf 'Existing configuration, plugins of another configuration and replaced user executables get timestamped backups.\n'
-printf 'System packages: apt (sudo if needed); binaries/fonts: ~/.local; no global pip/npm installs.\n'
-if ((DRY)); then printf 'Dry run: no changes made.\n'; exit 0; fi
-work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
-stamp=$(date +%Y%m%d-%H%M%S).$$
 declare -a packages=()
-need() { found "$1" || packages+=("$2"); }
+queue_package() {
+    local pkg=$1
+    case "$manager:$pkg" in
+        dnf:python) pkg=python3 ;;
+        brew:build-essential) printf 'Compiler tools: xcode-select --install\n' >&2; clt_missing=1; return ;;
+        brew:golang-go|dnf:golang-go|pacman:golang-go) pkg=go; [[ "$manager" != dnf ]] || pkg=golang ;;
+        brew:cargo|brew:rustfmt|pacman:cargo|pacman:rustfmt) pkg=rust ;;
+        brew:clangd|brew:clang-format) pkg=llvm ;;
+        dnf:clangd|dnf:clang-format) pkg=clang-tools-extra ;;
+        pacman:clangd|pacman:clang-format) pkg=clang ;;
+        dnf:build-essential) packages+=(gcc make); return ;;
+        pacman:build-essential) pkg=base-devel ;;
+        dnf:xz-utils|pacman:xz-utils|brew:xz-utils) pkg=xz ;;
+    esac
+    packages+=("$pkg")
+}
+clt_missing=0
+need() { found "$1" || queue_package "$2"; }
 need_package() {
+    if [[ "$manager" != apt-get ]]; then
+        case "$1" in
+            python3) need python3 python ;;
+            python3-venv) python_venv_ok || queue_package python ;;
+            ca-certificates) [[ -s /etc/ssl/cert.pem || -s /etc/ssl/certs/ca-certificates.crt || -s /etc/pki/tls/certs/ca-bundle.crt ]] || queue_package ca-certificates ;;
+        esac
+        return
+    fi
     if ! available dpkg-query || [[ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null || true)" != 'install ok installed' ]]; then
         packages+=("$1")
     fi
@@ -261,35 +358,93 @@ need_package() {
 if has editor && ! editor_ok; then need curl curl; need tar tar; need gzip gzip; need_package ca-certificates; fi
 if has font && ! font_ok; then need curl curl; need unzip unzip; need fc-cache fontconfig; need_package ca-certificates; fi
 if has tmux; then need tmux tmux; fi
+if has rg; then need rg ripgrep; fi
+if has ruff && ! has python; then need ruff ruff; fi
 if [[ "$PROFILE" == ide ]]; then
     if has plugins || has parsers; then
         need git git; need rg ripgrep; need make build-essential; need cc build-essential
         need curl curl; need unzip unzip; need tar tar; need gzip gzip; need_package ca-certificates
     fi
     if has python; then need_package python3; need_package python3-venv; fi
-    if has go; then need go golang-go; fi
+    if has go; then need go golang-go; need gofmt golang-go; fi
     if has rust; then need cargo cargo; need rustfmt rustfmt; fi
     if has cpp; then need clangd clangd; need clang-format clang-format; fi
-    if has terminal; then need alacritty alacritty; need desktop-file-validate desktop-file-utils; fi
-    if has clipboard; then
-        if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then need wl-copy wl-clipboard; else need xclip xclip; fi
+    if has terminal; then need alacritty alacritty; [[ "$os" == Darwin ]] || need desktop-file-validate desktop-file-utils; fi
+    if has clipboard && [[ "$os" != Darwin ]] && ! status clipboard; then
+        if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then queue_package wl-clipboard; else queue_package xclip; fi
     fi
-    if has python || has web || has shell; then need curl curl; need xz xz-utils; need_package ca-certificates; fi
+    if needs_node; then need curl curl; [[ "$os" != Linux ]] || need xz xz-utils; need_package ca-certificates; fi
 fi
+if [[ "$os" == Darwin ]]; then
+    if { has plugins || has parsers; } && ! xcode-select -p >/dev/null 2>&1; then clt_missing=1; fi
+fi
+install_cmd=()
 if ((${#packages[@]})); then
-    available apt-get || { printf 'Install these packages with your OS package manager: %s\n' "${packages[*]}" >&2; exit 1; }
-    mapfile -t packages < <(printf '%s\n' "${packages[@]}" | sort -u)
-    if [[ "$MODE" == menu ]]; then
-        printf 'Missing system packages: %s\n' "${packages[*]}"
-        read -r -p 'Install them with apt? [Y/n] ' answer || answer=n
-        case "$answer" in
-            ''|[Yy]*) ;;
-            *) printf 'Cancelled: these packages are required for the selection.\n' >&2; exit 1 ;;
-        esac
+    mapfile -t packages < <(printf '%s\n' "${packages[@]}" | LC_ALL=C sort -u)
+    case "$manager" in
+        apt-get) install_cmd=(apt-get install -y --no-install-recommends) ;;
+        dnf) install_cmd=(dnf install -y) ;;
+        pacman) install_cmd=(pacman -S --needed --noconfirm) ;;
+        brew) install_cmd=(brew install) ;;
+        manual) printf 'Install with your system package manager: %s\n' "${packages[*]}" ;;
+    esac
+    if [[ "$manager" != manual ]]; then
+        if ((EUID != 0)) && [[ "$manager" != brew ]]; then install_cmd=(sudo "${install_cmd[@]}"); fi
+        install_cmd+=("${packages[@]}")
+        printf 'Required command: %s\n' "${install_cmd[*]}"
     fi
-    elevated=(); if ((EUID != 0)); then available sudo || { printf 'sudo is required for OS packages\n' >&2; exit 1; }; elevated=(sudo); fi
-    "${elevated[@]}" apt-get update
-    "${elevated[@]}" apt-get install -y --no-install-recommends "${packages[@]}"
+fi
+if has editor && ! editor_ok; then printf 'Install Neovim 0.11.5 for %s %s in ~/.local/opt.\n' "$os" "$(uname -m)"; fi
+if needs_node && ! node_ok; then
+    printf 'Install Node.js 24.22.1 for %s %s in ~/.local/opt.\n' "$os" "$(uname -m)"
+fi
+if ((clt_missing)); then echo 'Install the Apple command line tools: xcode-select --install'; fi
+if ((DRY)); then exit 0; fi
+if ((clt_missing)); then
+    [[ -t 0 ]] || { echo 'Complete xcode-select --install on the Mac before unattended setup.' >&2; exit 1; }
+    if [[ "${NVIM_SETUP_YES:-0}" != 1 ]]; then
+        read -r -p 'Open the Apple Command Line Tools installer? [y/N] ' answer && [[ "$answer" == [Yy]* ]] || exit 1
+    fi
+    xcode-select --install
+    if ! xcode-select -p >/dev/null 2>&1; then
+        read -r -p 'Finish the Apple installation, then press Enter to continue. ' answer || exit 1
+        xcode-select -p >/dev/null || { echo 'Apple Command Line Tools are still missing.' >&2; exit 1; }
+    fi
+fi
+if [[ "${NVIM_PROFILE_OFFLINE:-0}" == 1 ]] && ! editor_ok; then
+    printf 'Offline installation requires a compatible Neovim.\n' >&2
+    exit 1
+fi
+work=$(mktemp -d)
+stamp=$(date +%Y%m%d-%H%M%S).$$
+activated=0
+lazy_moved=0
+cleanup_setup() {
+    local code=$?
+    if ((code != 0 && activated)) && [[ -f "$ROOT/profile.lock" ]]; then
+        mv -- "$TARGET" "$TARGET.failed.$stamp"
+        if [[ -e "$TARGET.backup.$stamp" || -L "$TARGET.backup.$stamp" ]]; then
+            mv -- "$TARGET.backup.$stamp" "$TARGET"
+        fi
+        if ((lazy_moved)); then
+            if [[ -e "$DATA/lazy" ]]; then mv -- "$DATA/lazy" "$DATA/lazy.failed.$stamp"; fi
+            mv -- "$DATA/lazy.backup.$stamp" "$DATA/lazy"
+        fi
+    fi
+    rm -rf -- "$work"
+}
+trap cleanup_setup EXIT
+if ((${#packages[@]})); then
+    [[ "$manager" != manual ]] || exit 1
+    if [[ "${NVIM_SETUP_YES:-0}" != 1 ]]; then
+        [[ -t 0 ]] && read -r -p 'Install these system dependencies? [y/N] ' answer && [[ "$answer" == [Yy]* ]] || {
+            echo 'Rerun with --yes to approve system packages in unattended setup.' >&2; exit 1;
+        }
+    fi
+    if [[ "$manager" == apt-get ]]; then
+        if ((EUID == 0)); then apt-get update; else sudo apt-get update; fi
+    fi
+    "${install_cmd[@]}"
 fi
 fetch() {
     curl -fL --retry 3 "$1" -o "$2"
@@ -301,12 +456,22 @@ link_user() {
     if [[ -L "$HOME/.local/bin/$2" && "$(readlink "$HOME/.local/bin/$2")" == "$1" ]]; then return; fi
     backup "$HOME/.local/bin/$2"; ln -s -- "$1" "$HOME/.local/bin/$2"
 }
+if [[ "$os" == Darwin ]] && has cpp; then
+    llvm_bin="$(brew --prefix)/opt/llvm/bin"
+    for tool in clangd clang-format; do
+        if ! found "$tool"; then
+            [[ -x "$llvm_bin/$tool" ]] || { printf 'Missing LLVM tool: %s\n' "$tool" >&2; exit 1; }
+            link_user "$llvm_bin/$tool" "$tool"
+        fi
+    done
+fi
 if has editor && ! editor_ok; then
-    [[ "$(uname -s)" == Linux ]] || { printf 'Automatic binary installation is supported on Linux.\n' >&2; exit 1; }
-    case "$(uname -m)" in
-        x86_64) platform=linux-x86_64; digest=b2f91117be5b5ea39edd7297156dc2a4a8df4add6c95a90809a8df19e7ab6f52 ;;
-        aarch64|arm64) platform=linux-arm64; digest=ea4f9a31b11cc1477ff014aebb7b207684e7280f94ffa97abdab6cacd9b98519 ;;
-        *) printf 'Upstream Neovim binary installation supports AMD64 and ARM64 Linux.\n' >&2; exit 1 ;;
+    case "$os:$(uname -m)" in
+        Darwin:x86_64) platform=macos-x86_64; digest=6612760a7037ca2518e456908baf5e43101fa79819d18979fc4d4e8441d9dfa5 ;;
+        Darwin:arm64) platform=macos-arm64; digest=79143d3b408f7034f90b7cf59af2276de09ef8a4c2f1a28e4c99581b249d3107 ;;
+        Linux:x86_64) platform=linux-x86_64; digest=b2f91117be5b5ea39edd7297156dc2a4a8df4add6c95a90809a8df19e7ab6f52 ;;
+        Linux:aarch64|Linux:arm64) platform=linux-arm64; digest=ea4f9a31b11cc1477ff014aebb7b207684e7280f94ffa97abdab6cacd9b98519 ;;
+        *) printf 'Upstream Neovim binary installation supports x86_64 and ARM64 on Linux and macOS.\n' >&2; exit 1 ;;
     esac
     prefix=$HOME/.local/opt/nvim-0.11.5
     if [[ ! -x "$prefix/bin/nvim" ]]; then
@@ -317,49 +482,72 @@ if has editor && ! editor_ok; then
     fi
     link_user "$prefix/bin/nvim" nvim
 fi
-if [[ "$PROFILE" == ide ]] && { has python || has web || has shell; }; then
-    node_version=0
-    if available node; then node_version=$(node --version | sed 's/^v//'); fi
-    if ! version_ok "$node_version" 22.0.0; then
-        case "$(uname -m)" in
-            x86_64) platform=linux-x64; digest=6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6 ;;
-            aarch64|arm64) platform=linux-arm64; digest=dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e ;;
+if needs_node; then
+    if ! node_ok; then
+        extension=tar.xz
+        case "$os:$(uname -m)" in
+            Darwin:x86_64) platform=darwin-x64; extension=tar.gz; digest=d132557e7ee2b85af08b0c8c34338e65c6430f2238d01f727728ef42dc83b035 ;;
+            Darwin:arm64) platform=darwin-arm64; extension=tar.gz; digest=89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7 ;;
+            Linux:x86_64) platform=linux-x64; digest=6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6 ;;
+            Linux:aarch64|Linux:arm64) platform=linux-arm64; digest=dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e ;;
             *) printf 'Install Node.js 22+ for this architecture first.\n' >&2; exit 1 ;;
         esac
         prefix=$HOME/.local/opt/node-v24.22.1
         if [[ ! -x "$prefix/bin/node" ]]; then
             [[ ! -e "$prefix" ]] || { printf 'Incomplete installation: %s\n' "$prefix" >&2; exit 1; }
-            fetch "https://nodejs.org/dist/v24.22.1/node-v24.22.1-$platform.tar.xz" "$work/node.tar.xz" "$digest"
-            tar -xJf "$work/node.tar.xz" -C "$work"
+            fetch "https://nodejs.org/dist/v24.22.1/node-v24.22.1-$platform.$extension" "$work/node.$extension" "$digest"
+            tar -xf "$work/node.$extension" -C "$work"
             mkdir -p "$HOME/.local/opt"; mv -- "$work/node-v24.22.1-$platform" "$prefix"
         fi
         for executable in node npm npx; do link_user "$prefix/bin/$executable" "$executable"; done
     fi
 fi
-if has editor || { [[ "$PROFILE" == ide ]] && { has python || has web || has shell; }; }; then
-    if [[ ! -f "$HOME/.profile" ]] || ! grep -Fq '.local/bin' "$HOME/.profile"; then
-        [[ ! -f "$HOME/.profile" ]] || cp -p "$HOME/.profile" "$HOME/.profile.backup.$stamp"
-        printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.profile"
+if has editor || needs_node; then
+    login_file=$HOME/.profile
+    path_line='export PATH="$HOME/.local/bin:$PATH"'
+    case "${SHELL:-}" in
+        */zsh) login_file=${ZDOTDIR:-$HOME}/.zprofile ;;
+        */fish)
+            login_file=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/nvim-ide-path.fish
+            path_line='contains -- "$HOME/.local/bin" $PATH; or set -gx PATH "$HOME/.local/bin" $PATH' ;;
+        */bash)
+            for file in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+                if [[ -f "$file" ]]; then login_file=$file; break; fi
+            done ;;
+    esac
+    if [[ ! -f "$login_file" ]] || ! grep -Fq '.local/bin' "$login_file"; then
+        mkdir -p -- "$(dirname "$login_file")"
+        [[ ! -f "$login_file" ]] || cp -p "$login_file" "$login_file.backup.$stamp"
+        printf '\n%s\n' "$path_line" >> "$login_file"
     fi
 fi
 if has font && ! font_ok; then
     fetch 'https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/UbuntuMono.zip' "$work/font.zip" \
         5d040e67a5649e6c189cf62b3f1ab9c50adbfecbd341288d3a0558979319209e
-    font_dir=$HOME/.local/share/fonts/UbuntuMonoNerdFont
+    font_dir=${XDG_DATA_HOME:-$HOME/.local/share}/fonts/UbuntuMonoNerdFont
+    if [[ "$os" == Darwin ]]; then font_dir="$HOME/Library/Fonts/UbuntuMonoNerdFont"; fi
     mkdir -p "$font_dir"; unzip -jnq "$work/font.zip" '*.ttf' -d "$font_dir"; fc-cache -f "$font_dir"
+    font_ok || { printf 'Fontconfig could not resolve %s after installation in %s\n' "$FONT" "$font_dir" >&2; exit 1; }
 fi
 if has config && ! config_ok; then
     if [[ "$ROOT" != "$(cd "$TARGET" 2>/dev/null && pwd -P || true)" ]]; then
         staging=$TARGET.install.$stamp
         mkdir -p "$staging"
         tar -C "$ROOT" --exclude=.git -cf - . | tar -C "$staging" -xf -
+        if [[ -f "$ROOT/profile.lock" && -f "$TARGET/local.lua" ]]; then cp -p -- "$TARGET/local.lua" "$staging/"; fi
         # Plugins of another configuration can sit on incompatible branches and break startup.
-        if [[ "$PROFILE" == ide && ! -f "$TARGET/lua/plugins/dashboard.lua" ]]; then backup "$DATA/lazy"; fi
+        if [[ "$PROFILE" == ide && -f "$TARGET/init.lua" && ! -f "$TARGET/lua/plugins/dashboard.lua" && -e "$DATA/lazy" ]]; then
+            backup "$DATA/lazy"
+            lazy_moved=1
+        fi
+        if [[ -e "$TARGET" || -L "$TARGET" ]]; then printf 'Previous configuration: %s\n' "$TARGET.backup.$stamp"; fi
         backup "$TARGET"
         if ! mv -- "$staging" "$TARGET"; then
-            [[ ! -e "$TARGET.backup.$stamp" ]] || mv -- "$TARGET.backup.$stamp" "$TARGET"
+            [[ ! -e "$TARGET.backup.$stamp" && ! -L "$TARGET.backup.$stamp" ]] || mv -- "$TARGET.backup.$stamp" "$TARGET"
+            if ((lazy_moved)); then mv -- "$DATA/lazy.backup.$stamp" "$DATA/lazy"; fi
             exit 1
         fi
+        activated=1
     fi
 fi
 if has tmux && ! tmux_colour_ok; then
@@ -374,34 +562,18 @@ if has tmux && ! tmux_colour_ok; then
         printf '\n%s\n' "$source_line" >> "$HOME/.tmux.conf"
     fi
 fi
-if [[ "$PROFILE" == ide ]] && has terminal; then
-    terminal_dir=${XDG_CONFIG_HOME:-$HOME/.config}/alacritty
-    mkdir -p "$terminal_dir" "$HOME/.local/bin" "$HOME/.local/share/applications"
-    terminal_config=$terminal_dir/nvim-ide.toml
-    cat > "$work/alacritty.toml" <<EOF
-[font]
-size = 13.0
-[font.normal]
-family = "$FONT"
-style = "Regular"
-[font.bold]
-family = "$FONT"
-style = "Bold"
-[font.italic]
-family = "$FONT"
-style = "Italic"
-EOF
-    if [[ ! -f "$terminal_config" ]] || ! cmp -s "$terminal_config" "$work/alacritty.toml"; then backup "$terminal_config"; cp "$work/alacritty.toml" "$terminal_config"; fi
-    printf '#!/usr/bin/env bash\nexport PATH="$HOME/.local/bin:$PATH"\nexport NVIM_APPNAME=%q\nif [[ ${1:-} == --terminal ]]; then shift; exec nvim "$@"; fi\nexec alacritty --config-file %q --class NVimIDE -o %q -e nvim "$@"\n' \
-        "$APP" "$terminal_config" 'window.startup_mode="Maximized"' > "$work/launcher"
-    if [[ ! -f "$HOME/.local/bin/nvim-ide" ]] || ! cmp -s "$HOME/.local/bin/nvim-ide" "$work/launcher"; then backup "$HOME/.local/bin/nvim-ide"; install -m 755 "$work/launcher" "$HOME/.local/bin/nvim-ide"; fi
-    desktop=$HOME/.local/share/applications/nvim-ide.desktop
-    [[ ! -f "$desktop" ]] || cp -p "$desktop" "$desktop.backup.$stamp"
-    printf '[Desktop Entry]\nType=Application\nName=Neovim IDE\nExec="%s" %%F\nIcon=nvim\nTerminal=false\nCategories=Development;TextEditor;\n' "$HOME/.local/bin/nvim-ide" > "$desktop"
-    desktop-file-validate "$desktop"
-fi
-run_nvim() { NVIM_APPNAME="$APP" nvim --headless -i NONE -n "$@"; }
-if [[ "$PROFILE" == ide ]] && has plugins; then
+
+run_nvim() { NVIM_PROFILE_INSTALL=1 NVIM_APPNAME="$APP" nvim --headless -i NONE -n "$@"; }
+plugins_at_lock() {
+    local name revision count=0
+    while read -r name revision; do
+        plugin_required "$name" || continue
+        [[ "$(git -C "$DATA/lazy/$name" rev-parse HEAD 2>/dev/null)" == "$revision" ]] || return 1
+        count=$((count + 1))
+    done < <(sed -nE 's/^  "([^"]+)".*"commit": "([[:xdigit:]]+)".*/\1 \2/p' "$ROOT/lazy-lock.json")
+    ((count > 0))
+}
+if [[ "$PROFILE" == ide ]] && has plugins && { [[ ! -f "$ROOT/profile.lock" ]] || ! plugins_at_lock; }; then
     cat > "$work/plugins.lua" <<'LUA'
 local ok, err = xpcall(function()
     require("lazy").restore({ wait = true, show = false })
@@ -421,19 +593,39 @@ LUA
         || NVIM_SETUP_SCRIPT="$work/plugins.lua" run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
 fi
 if [[ "$PROFILE" == ide ]] && has parsers; then
-    run_nvim '+lua require("lazy").load({plugins={"nvim-treesitter"}})' \
-        '+TSInstallSync! python javascript typescript tsx vue go c cpp dockerfile bash markdown markdown_inline gitignore htmldjango lua json yaml html css scss rst toml vim vimdoc' '+qa!'
+    cat > "$work/parsers.lua" <<'LUA'
+local ok, err = xpcall(function()
+    require("lazy").load({ plugins = { "nvim-treesitter" } })
+    local languages = vim.split(vim.env.NVIM_SETUP_PARSERS, " ")
+    require("nvim-treesitter.install").ensure_installed_sync(languages)
+    for _, lang in ipairs(languages) do
+        assert(vim.treesitter.language.add(lang), "Cannot load installed parser: " .. lang)
+    end
+end, debug.traceback)
+if not ok then vim.api.nvim_err_writeln(err); vim.cmd("cquit 1") else vim.cmd("qa!") end
+LUA
+    NVIM_SETUP_PARSERS="${PARSERS[*]}" NVIM_SETUP_SCRIPT="$work/parsers.lua" \
+        run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
 fi
 if [[ "$PROFILE" == ide ]]; then
     mason=()
     add_mason() { found "$2" || mason+=("$1"); }
-    if has python; then add_mason pyright pyright-langserver; add_mason ruff ruff; fi
+    if has python; then
+        add_mason pyright pyright-langserver
+        add_mason ruff ruff
+        add_mason black black
+        add_mason isort isort
+    fi
     if has web; then
         add_mason typescript-language-server typescript-language-server
         add_mason html-lsp vscode-html-language-server
         add_mason css-lsp vscode-css-language-server
         add_mason json-lsp vscode-json-language-server
         add_mason yaml-language-server yaml-language-server
+        add_mason vue-language-server vue-language-server
+        add_mason emmet-ls emmet-ls
+        add_mason dockerfile-language-server docker-langserver
+        add_mason marksman marksman
         add_mason prettierd prettierd
     fi
     if has lua; then add_mason lua-language-server lua-language-server; add_mason stylua stylua; fi
@@ -471,11 +663,132 @@ LUA
             run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
     fi
 fi
-start=nvim
-[[ "$APP" == nvim ]] || start="NVIM_APPNAME=$(printf %q "$APP") nvim"
-if [[ "$(PATH=$CALLER_PATH; command -v nvim || true)" != "$(command -v nvim)" ]]; then
-    start="export PATH=\"\$HOME/.local/bin:\$PATH\"; $start"
+if [[ -f "$ROOT/profile.lock" ]]; then
+    NVIM_APPNAME="$APP" nvim --headless -i NONE -n \
+        '+lua if vim.v.errmsg ~= "" or not (package.loaded.nvim_profile and vim.fn.exists(":KeymapHelp") == 2 and vim.g.colors_name) then vim.cmd("cquit") end' +qa
 fi
+launcher_header() {
+    local var
+    printf '#!/bin/bash\nexport PATH="$HOME/.local/bin":%q:/usr/bin:/bin:"$PATH"\n' "$(dirname "$1")"
+    printf 'export NVIM_APPNAME=%q\n' "$APP"
+    for var in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
+        if [[ -n "${!var:-}" ]]; then printf 'export %s=%q\n' "$var" "${!var}"; fi
+    done
+}
+install_console_command() {
+    local nvim command_path
+    nvim=$(command -v nvim)
+    case "$APP" in
+        nvim-ide-server) start=nvim-ide-server; [[ "$PROFILE" != ide ]] || start=$APP-cli ;;
+        nvim-ide|nvim-ide-custom) start=$APP-cli ;;
+        *) start=nvim-ide-profile-$APP-cli ;;
+    esac
+    command_path=$HOME/.local/bin/$start
+    mkdir -p -- "$HOME/.local/bin"
+    {
+        launcher_header "$nvim"
+        printf 'exec %q "$@"\n' "$nvim"
+    } > "$work/console"
+    if ! cmp -s "$work/console" "$command_path" || [[ ! -x "$command_path" ]]; then
+        backup "$command_path"
+        install -m 755 "$work/console" "$command_path"
+    fi
+    if [[ ":$CALLER_PATH:" != *":$HOME/.local/bin:"* ]]; then
+        start=$(printf %q "$command_path")
+    fi
+}
+install_launcher() {
+    local id=$launcher_id title=$launcher_title
+    local terminal_dir=${XDG_CONFIG_HOME:-$HOME/.config}/alacritty
+    local terminal_config=$terminal_dir/$id.toml
+    local launcher=$HOME/.local/bin/$id
+    local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+    local nvim alacritty
+    local -a window_args=()
+    nvim=$(command -v nvim)
+    alacritty=$(command -v alacritty)
+    if [[ "$os" != Darwin ]]; then window_args=(--class "$id"); fi
+    mkdir -p -- "$terminal_dir" "$HOME/.local/bin"
+    cat > "$work/alacritty.toml" <<EOF
+[font]
+size = 13.0
+[font.normal]
+family = "$FONT"
+style = "Regular"
+[font.bold]
+family = "$FONT"
+style = "Bold"
+[font.italic]
+family = "$FONT"
+style = "Italic"
+EOF
+    {
+        launcher_header "$nvim"
+        printf 'if [[ ${1:-} == --terminal ]]; then shift; exec %q "$@"; fi\n' "$nvim"
+        printf 'exec %q --config-file %q' "$alacritty" "$terminal_config"
+        if (("${#window_args[@]}")); then printf ' %q' "${window_args[@]}"; fi
+        printf ' -o %q -e %q "$@"\n' 'window.startup_mode="Maximized"' "$nvim"
+    } > "$work/launcher"
+    if [[ "$os" == Darwin ]]; then
+        local app_dir="$HOME/Applications/$title.app" bundle="$work/$title.app"
+        mkdir -p -- "$HOME/Applications" "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+        cat > "$bundle/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIdentifier</key><string>io.orbisgloria.nvim-ide.$id</string>
+<key>CFBundleName</key><string>$title</string>
+<key>CFBundleExecutable</key><string>nvim-ide</string>
+<key>CFBundleIconFile</key><string>nvim-ide.icns</string>
+</dict></plist>
+EOF
+        install -m 755 "$work/launcher" "$bundle/Contents/MacOS/nvim-ide"
+        cp -- "$ROOT/extras/nvim-ide.icns" "$bundle/Contents/Resources/"
+        if [[ ! -d "$app_dir" ]] || ! diff -qr -- "$bundle" "$app_dir" >/dev/null; then
+            backup "$app_dir"
+            mv -- "$bundle" "$app_dir"
+        fi
+        printf 'Application shortcut: %s\n' "$app_dir"
+    else
+        local desktop="$data_home/applications/$id.desktop"
+        local icon="$data_home/icons/hicolor/scalable/apps/nvim-ide.svg"
+        local exec_path
+        # Exec values have separate escaping rules for the desktop file and its argument parser.
+        exec_path=$(printf '%s' "$launcher" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g')
+        sed -e "s/^Name=.*/Name=$title/" -e "s/^StartupWMClass=.*/StartupWMClass=$id/" \
+            -e '/^Exec=/d' -e '/^TryExec=/d' "$ROOT/extras/nvim-ide.desktop" > "$work/launcher.desktop"
+        printf 'Exec="%s" %%F\n' "$exec_path" >> "$work/launcher.desktop"
+        desktop-file-validate "$work/launcher.desktop"
+        mkdir -p -- "$(dirname "$desktop")" "$(dirname "$icon")"
+        if ! cmp -s "$ROOT/extras/nvim-ide.svg" "$icon"; then
+            backup "$icon"
+            install -m 644 "$ROOT/extras/nvim-ide.svg" "$icon"
+        fi
+        if ! cmp -s "$work/launcher.desktop" "$desktop"; then
+            backup "$desktop"
+            install -m 644 "$work/launcher.desktop" "$desktop"
+        fi
+        printf 'Application shortcut: %s\n' "$desktop"
+    fi
+    if ! cmp -s "$work/alacritty.toml" "$terminal_config"; then
+        backup "$terminal_config"
+        install -m 644 "$work/alacritty.toml" "$terminal_config"
+    fi
+    if ! cmp -s "$work/launcher" "$launcher" || [[ ! -x "$launcher" ]]; then
+        backup "$launcher"
+        install -m 755 "$work/launcher" "$launcher"
+    fi
+}
+start=nvim
+if [[ -f "$ROOT/profile.lock" ]] && has config; then
+    install_console_command
+else
+    [[ "$APP" == nvim ]] || start="NVIM_APPNAME=$(printf %q "$APP") nvim"
+    if [[ "$(PATH=$CALLER_PATH; command -v nvim || true)" != "$(command -v nvim)" ]]; then
+        start="export PATH=\"\$HOME/.local/bin:\$PATH\"; $start"
+    fi
+fi
+if [[ "$PROFILE" == ide ]] && has terminal; then install_launcher; fi
 printf '\nReady. Start with: %s\n' "$start"
-printf 'If ~/.local/bin was added, open a new login session for desktop launchers.\n'
-if has font; then printf 'Select "%s", size 13, in your terminal profile.\n' "$FONT"; fi
+if has font && ! has terminal; then printf 'Select "%s", size 13, in your terminal profile.\n' "$FONT"; fi

@@ -1,3 +1,5 @@
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("code-outline") then return require("nvim_code_outline.inspector") end
 -- Symbol requests are asynchronous and use Neovim's UTF-16/UTF-8 conversion.
 local M = {}
 function M.show(grouped)

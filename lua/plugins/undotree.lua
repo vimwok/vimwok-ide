@@ -1,10 +1,13 @@
 -- ~/.config/nvim/lua/plugins/undotree.lua
 -- Visual undo history tree.
 
+local profile = package.loaded.nvim_profile
 return {
     "mbbill/undotree",
+    enabled = not profile or profile.enabled("undo-browser"),
     cmd = "UndotreeToggle",
     config = function()
+        if profile then return require("nvim_undo_browser").configure_undotree() end
         -- Layout: left = diff, right = tree
         vim.g.undotree_WindowLayout = 2
 

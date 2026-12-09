@@ -8,9 +8,9 @@ entry in its own terminal window. Commands use Bash and the default XDG paths.
 Use your own paths if you set `XDG_CONFIG_HOME` or other XDG variables. Run `sh`
 blocks in a terminal; `vim` blocks are commands entered inside Neovim after `:`.
 
-For automatic component selection and installation, run `bash setup.bash` from
-the cloned repository. `bash setup.bash --check` inspects the host, and
-`--dry-run --install editor,config,plugins,font` previews a selection. The script
+For automatic component selection and installation, run `bash setup.sh` from
+the cloned repository. `bash setup.sh --profile developer --check` inspects the host, and
+`--profile developer --add font --dry-run` previews a selection. The script
 uses this guide's verified Neovim/Node.js/font archives, backs up existing config,
 and installs language tools only when their groups are selected.
 
@@ -132,14 +132,15 @@ user, preserving existing font files:
   curl -fL --retry 3 \
     https://github.com/ryanoasis/nerd-fonts/releases/download/v3.4.0/UbuntuMono.zip \
     -o "$font_archive"
-  mkdir -p "$HOME/.local/share/fonts/UbuntuMonoNerdFont"
-  unzip -nq "$font_archive" -d "$HOME/.local/share/fonts/UbuntuMonoNerdFont"
-  fc-cache -f "$HOME/.local/share/fonts/UbuntuMonoNerdFont"
+  font_dir="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/UbuntuMonoNerdFont"
+  mkdir -p "$font_dir"
+  unzip -nq "$font_archive" -d "$font_dir"
+  fc-cache -f "$font_dir"
 )
-fc-match 'UbuntuMono Nerd Font Mono'
+fc-match 'UbuntuMono Nerd Font'
 ```
 
-`fc-match` should report `UbuntuMono Nerd Font Mono`, not a fallback such as
+`fc-match` should report `UbuntuMono Nerd Font`, not a fallback such as
 DejaVu Sans Mono. Choose that exact family in your terminal profile and reopen
 terminal windows. The Mono variant keeps icons within terminal cells. Alacritty
 configuration is shown in step 6; other [Nerd Font families](https://www.nerdfonts.com/font-downloads)
@@ -147,41 +148,14 @@ can be used instead. Missing icons do not require reinstalling Neovim plugins.
 
 ## 4. Clone the configuration and start Neovim
 
-Close other Neovim instances before replacing a configuration. The following
-clones `master`, moves an existing config aside and starts Neovim; a failed clone
-leaves the existing config in place. It keeps plugin data, sessions,
-undo history and caches. Do not delete `~/.local/share/nvim`, `~/.local/state/nvim`
-or `~/.cache/nvim` as a routine installation step.
+Clone the repository and use the developer profile. Set `--appname nvim` when replacing an existing default config. Setup installs the selected packages, restores external providers at their locked revisions and keeps the previous config as a backup. Sessions and undofiles stay in the application's data directories.
 
 ```sh
-(
-  set -eu
-  mkdir -p "$HOME/.config"
-  git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git "$HOME/.config/nvim.new"
-  if [ -e "$HOME/.config/nvim" ] || [ -L "$HOME/.config/nvim" ]; then
-    mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak.$(date +%Y%m%d-%H%M%S)"
-  fi
-  mv "$HOME/.config/nvim.new" "$HOME/.config/nvim"
-)
-[ $? -eq 0 ] && nvim
+git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git
+cd nvim-ide
+bash setup.sh --profile developer --appname nvim
+nvim
 ```
-
-For a fixed version, replace `--branch master` with `--branch v2.7.0`; a tag
-checkout is detached and is updated by selecting another tag rather than pulling.
-The first launch needs network access to install the locked plugin revisions.
-Wait for installation to finish. Open the plugin window and restore the
-repository's locked plugin revisions:
-
-```vim
-:Lazy
-:Lazy restore
-```
-
-Wait for tasks to complete, quit with `:qa`, and reopen Neovim. Plugins are not
-language servers or formatter executables: install those in the next section.
-Avoid `:Lazy update` / `:Lazy sync` during installation if you want the tested
-revisions from `lazy-lock.json`.
-
 
 ## 5. Add search and the language tools you need
 
@@ -253,7 +227,7 @@ Reopen `nvim`. A Python/Lua starting set is:
 ```vim
 :ParsersInstall
 :LspInstall pyright lua_ls
-:MasonInstall ruff stylua
+:MasonInstall ruff black isort stylua
 ```
 
 `:ParsersInstall` installs the configured parser set; use `:TSInstall python lua`
@@ -352,19 +326,19 @@ This is Alacritty's default profile, shared by its other windows too.
 size = 13.0
 
 [font.normal]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Regular"
 
 [font.bold]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Bold"
 
 [font.italic]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Italic"
 
 [font.bold_italic]
-family = "UbuntuMono Nerd Font Mono"
+family = "UbuntuMono Nerd Font"
 style = "Bold Italic"
 ```
 
@@ -375,12 +349,8 @@ launcher path so the menu can find it:
 ```sh
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
 install -m 755 "$HOME/.config/nvim/bin/nvim-ide" "$HOME/.local/bin/nvim-ide"
-nvim_executable=$(readlink -f "$(command -v nvim)")
-nvim_prefix=$(dirname "$(dirname "$nvim_executable")")
-if [ -f "$nvim_prefix/share/icons/hicolor/128x128/apps/nvim.png" ]; then
-  install -Dm644 "$nvim_prefix/share/icons/hicolor/128x128/apps/nvim.png" \
-    "$HOME/.local/share/icons/hicolor/128x128/apps/nvim.png"
-fi
+install -Dm644 "$HOME/.config/nvim/extras/nvim-ide.svg" \
+  "$HOME/.local/share/icons/hicolor/scalable/apps/nvim-ide.svg"
 desktop-file-install \
   --dir="$HOME/.local/share/applications" \
   --set-key=Exec --set-value="\"$HOME/.local/bin/nvim-ide\" %F" \
@@ -501,7 +471,7 @@ command -v nvim
 nvim --version | head -n 1
 rg --version | head -n 1
 cc --version | head -n 1
-fc-match 'UbuntuMono Nerd Font Mono'
+fc-match 'UbuntuMono Nerd Font'
 ```
 
 In Neovim:

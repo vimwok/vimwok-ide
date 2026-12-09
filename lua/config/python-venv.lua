@@ -1,4 +1,6 @@
 -- Resolve Python per project; switching buffers must not rewrite the process PATH.
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("language-tools") then return require("nvim_language_tools.python") end
 local M = {}
 local cache, selected, roots = {}, {}, {}
 

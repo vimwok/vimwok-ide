@@ -3,8 +3,10 @@
 
 local foldColumn = "0" -- "auto:9"
 
+local profile = package.loaded.nvim_profile
 return {
     "kevinhwang91/nvim-ufo",
+    enabled = not profile or profile.enabled("folding"),
     dependencies = {
         "kevinhwang91/promise-async",
     },
@@ -22,8 +24,8 @@ return {
         open_fold_hl_timeout = 150,
         preview = {
             win_config = {
-                border = {"", "─", "", "", "", "─", "", ""},
-                winhighlight = "Normal:Folded",
+                border = "rounded",
+                winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder",
                 winblend = 0
             },
             mappings = {
@@ -81,6 +83,7 @@ return {
         end
     },
     config = function(_, opts)
+        if profile then return require("nvim_folding").setup() end
         -- Fold settings
         vim.opt.foldcolumn = '0'
         vim.opt.foldlevel = 99
@@ -99,6 +102,15 @@ return {
 
         -- Setup nvim-ufo.
         require("ufo").setup(opts)
+        vim.api.nvim_create_autocmd("VimResized", {
+            group = vim.api.nvim_create_augroup("NvimFoldingPreview", { clear = true }),
+            callback = function()
+                local preview = package.loaded["ufo.preview"]
+                if preview and preview.winid and vim.api.nvim_win_is_valid(preview.winid) and preview.validate() then
+                    vim.api.nvim_win_call(preview.winid, function() preview:display(false) end)
+                end
+            end,
+        })
 
         local function highlights()
             local normal = vim.api.nvim_get_hl(0, { name = "Normal", link = false })

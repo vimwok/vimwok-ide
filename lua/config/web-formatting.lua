@@ -1,4 +1,6 @@
 -- Shared, side-effect-free selection for formatting and the health report.
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("formatters") then return require("nvim_formatters.web") end
 local M = {}
 local extensions = { javascript = "js", javascriptreact = "jsx", typescript = "ts", typescriptreact = "tsx",
     vue = "vue", json = "json", jsonc = "jsonc", yaml = "yaml", html = "html", css = "css", scss = "scss",

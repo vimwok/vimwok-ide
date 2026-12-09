@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+sources=${1:-$(dirname -- "$root")}
+out=$root/packages
+mkdir -p -- "$out"
+work=$(mktemp -d "$out/.build.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+archive() {
+    local id=$1 source=$2
+    shift 2
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$source" -cf - -- "$@" |
+        gzip -n > "$work/$id.tar.gz"
+}
+
+while read -r id _; do
+    [[ -n "$id" && "$id" != \#* ]] || continue
+    source=$sources/nvim-$id
+    dirs=(lua README.md)
+    for name in colors licenses doc plugin; do
+        if [[ -d "$source/$name" ]]; then dirs+=("$name"); fi
+    done
+    archive "$id" "$source" "${dirs[@]}"
+done < "$root/packages/catalog"
+(cd -- "$work" && sha256sum -- ./*.tar.gz | sed 's#  \./#  #' > SHA256SUMS)
+mv -f -- "$work"/*.tar.gz "$work/SHA256SUMS" "$out/"

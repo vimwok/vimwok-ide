@@ -1,0 +1,468 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Keep native character handling for terminal borders and paths, with English messages.
+export LC_CTYPE="${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}"
+unset LC_ALL
+export LC_MESSAGES=C LANGUAGE=C
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+bundle=
+profile=
+base=
+app=
+add=
+remove=
+theme=
+dry=0
+check=0
+sync=0
+assume_yes=0
+offline=0
+interactive=0
+(($#)) || interactive=1
+
+usage() {
+    cat <<'EOF'
+Usage: setup.sh [--profile server|developer|custom]
+                [--add COMPONENTS] [--remove COMPONENTS] [--appname NAME]
+                [--theme SCHEME] [--dry-run | --check] [--sync] [--offline] [--bundle DIRECTORY]
+Server installs the native console configuration. Dev and Custom use the desktop configuration.
+Components can be supplied as a comma-separated list.
+--yes approves the displayed system package installation for unattended use.
+--sync reads the selection from this app's profile.conf.
+--bundle uses local package checkouts for development. The default uses the bundled packages.
+EOF
+}
+
+legacy_components=
+parse_options() {
+    while (($#)); do
+        case "$1" in
+            --profile|--base|--appname|--add|--remove|--bundle|--theme|--install)
+                (($# >= 2)) && [[ -n "$2" ]] || { usage >&2; exit 2; }
+                case "$1" in
+                    --install) legacy_components=$2 ;;
+                    --profile) profile=$2 ;;
+                    --base) base=$2 ;;
+                    --appname) app=$2 ;;
+                    --add) add=$2 ;;
+                    --remove) remove=$2 ;;
+                    --bundle) bundle=$2 ;;
+                    --theme) theme=$2 ;;
+                esac
+                shift 2 ;;
+            --dry-run) dry=1; shift ;;
+            --check) check=1; shift ;;
+            --sync) sync=1; shift ;;
+            --yes) assume_yes=1; shift ;;
+            --offline) offline=1; shift ;;
+            -h|--help) usage; exit 0 ;;
+            *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
+        esac
+    done
+}
+parse_options "$@"
+
+if ((interactive)); then
+    [[ -t 0 ]] || { usage >&2; exit 2; }
+    source "$root/bin/setup-menu.bash"
+    # Reuse the first selection when macOS restarts setup under Homebrew Bash.
+    case "${NVIM_SETUP_RESUME_PROFILE:-}" in
+        developer|server|custom) profile=$NVIM_SETUP_RESUME_PROFILE ;;
+        *)
+            answer=$(choose_profile) || exit 0
+            case "$answer" in
+                Dev) profile=developer ;;
+                Server) profile=server ;;
+                Custom) profile=custom ;;
+                *) exit 2 ;;
+            esac ;;
+    esac
+fi
+
+# Apple ships Bash 3.2. Use the Homebrew tools for the same array, digest
+# and sorting semantics as Linux (including filenames with newlines).
+if [[ "$(uname -s)" == Darwin ]]; then
+    find_brew() {
+        local prefix
+        for prefix in /opt/homebrew /usr/local; do
+            if [[ -x "$prefix/bin/brew" ]]; then export PATH="$prefix/bin:$PATH"; return 0; fi
+        done
+        command -v brew >/dev/null
+    }
+    install_homebrew() (
+        local dir revision digest
+        dir=$(mktemp -d)
+        trap 'rm -rf -- "$dir"' EXIT
+        revision=1ab2a262b99a9ad41ad610719358647902ede66a
+        digest=1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b
+        curl -fL --retry 3 "https://raw.githubusercontent.com/Homebrew/install/$revision/install.sh" -o "$dir/install.sh"
+        (cd "$dir" && printf '%s  install.sh\n' "$digest" | shasum -a 256 -c -)
+        if [[ ! -t 0 ]]; then export NONINTERACTIVE=1; fi
+        /bin/bash "$dir/install.sh"
+    )
+    if ! find_brew; then
+        printf 'macOS %s: setup requires Homebrew (https://brew.sh).\n' "$(sw_vers -productVersion)" >&2
+        if ((dry || check || offline)); then exit 2; fi
+        if ((!assume_yes)); then
+            [[ -t 0 ]] && read -r -p 'Install Homebrew using its official installer? [y/N] ' answer && [[ "$answer" == [Yy]* ]] || exit 2
+        fi
+        install_homebrew
+        find_brew || { echo 'Homebrew was not found after installation.' >&2; exit 2; }
+    fi
+    prefix=$(brew --prefix)
+    missing=()
+    [[ -x "$prefix/bin/bash" ]] || missing+=(bash)
+    [[ -x "$prefix/opt/coreutils/libexec/gnubin/sha256sum" ]] || missing+=(coreutils)
+    if ((${#missing[@]})); then
+        printf 'Required command: brew install %s\n' "${missing[*]}" >&2
+        if ((dry || check || offline)); then exit 2; fi
+        if ((!assume_yes)); then
+            [[ -t 0 ]] && read -r -p 'Run this command? [y/N] ' answer && [[ "$answer" == [Yy]* ]] || exit 2
+        fi
+        brew install "${missing[@]}"
+    fi
+    export PATH="$prefix/opt/coreutils/libexec/gnubin:$prefix/bin:$PATH"
+    if ((BASH_VERSINFO[0] < 5)); then NVIM_SETUP_RESUME_PROFILE=$profile exec "$prefix/bin/bash" "$0" "$@"; fi
+fi
+
+fail() { printf '%s\n' "$*" >&2; exit 2; }
+if [[ -n "$legacy_components" ]]; then
+    [[ -z "$profile$base$bundle$add$remove$theme" ]] && ((!sync && !offline)) || fail '--install accepts component options only.'
+    NVIM_SETUP_SOURCE=$root NVIM_SETUP_YES=$assume_yes exec "$BASH" "$root/setup.bash" "$@"
+fi
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+
+valid_app() { [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; }
+work=
+lock=
+cleanup() {
+    if [[ -n "$work" ]]; then rm -rf -- "$work"; fi
+    if [[ -n "$lock" ]]; then rmdir -- "$lock"; fi
+}
+trap cleanup EXIT
+lock_install() {
+    if ((dry || check)); then return; fi
+    mkdir -p -- "$config_home"
+    mkdir -- "$1.setup.lock" 2>/dev/null || fail "Cannot acquire install lock: $1.setup.lock"
+    lock=$1.setup.lock
+}
+settings="$config_home/${app:-nvim-ide}/profile.conf"
+saved_packages=
+saved_tools=
+saved_theme=
+saved_schema=
+if ((sync)); then
+    app=${app:-nvim-ide}
+    valid_app "$app" || fail 'Invalid app name.'
+    [[ -z "$profile" && -z "$base" ]] || fail '--sync reads the profile and base from profile.conf.'
+    [[ -f "$settings" ]] || fail "Missing $settings"
+    lock_install "${settings%/profile.conf}"
+    while IFS='=' read -r key value; do
+        case "$key" in
+            profile) profile=$value ;;
+            base) base=$value ;;
+            packages) saved_packages=$value ;;
+            tools) saved_tools=$value ;;
+            theme) saved_theme=$value ;;
+            schema) saved_schema=$value ;;
+        esac
+    done < "$settings"
+fi
+if ((!sync)); then profile=${profile:-developer}; fi
+if ((interactive)) && [[ "$profile" == custom ]]; then
+    options=()
+    core_count=0
+    while read -r id scope preset introduced needs providers recommends description; do
+        [[ -n "$id" && "$id" != \#* && "$scope" != server ]] || continue
+        if [[ "$preset" == required ]]; then
+            core_count=$((core_count + 1))
+            continue
+        fi
+        options+=("$id" "$description" OFF)
+    done < "$root/packages/catalog"
+    picked=$(checklist 'Modules' "$core_count core modules are included. Select optional modules." "${options[@]}") || exit 0
+    for id in $picked; do
+        add=${add:+$add,}$id
+    done
+fi
+preset_profile=$profile
+if ((sync)) && [[ "$profile" == custom && "$base" == server ]]; then
+    # Keep the old app and its explicit module list on the native server runtime.
+    profile=server
+fi
+case "$profile" in
+    server|developer)
+        [[ -z "$base" || "$base" == "$profile" ]] || fail 'The base must match the selected profile.'
+        base=$profile ;;
+    custom)
+        [[ -z "$base" || "$base" == developer ]] || fail 'Custom uses the desktop configuration. Use --profile server for the console configuration.'
+        base=developer ;;
+    *) fail 'Select a profile with --profile or use --sync.' ;;
+esac
+case "$base" in
+    server) default_app=nvim-ide-server; tools=(rg ruff font tmux) ;;
+    developer) default_app=nvim-ide; tools=(plugins parsers python web lua shell go rust cpp node rg ruff font tmux terminal clipboard) ;;
+    *) fail 'Base must be server or developer.' ;;
+esac
+if [[ "$profile" == custom ]]; then default_app=nvim-ide-custom; fi
+app=${app:-$default_app}
+valid_app "$app" || fail 'Invalid app name.'
+target=$config_home/$app
+schema=5
+saved_schema=${saved_schema:-1}
+[[ "$saved_schema" =~ ^[1-5]$ ]] || fail "Unsupported profile schema: $saved_schema"
+required=()
+packages=()
+declare -A selected=([editor]=1 [config]=1) removed=() recommended_tools=() dependencies=() upstream=()
+while read -r id availability default introduced needs providers recommends description; do
+    [[ -n "$id" && "$id" != \#* ]] || continue
+    [[ "$availability" == all || "$availability" == "$base" ]] || continue
+    recommended_tools[$id]=$recommends
+    packages+=("$id")
+    if [[ "$needs" != - ]]; then dependencies[$id]=$needs; fi
+    if [[ "$providers" != - ]]; then upstream[$id]=$providers; fi
+    if [[ "$default" == required ]]; then
+        required+=("$id")
+        selected[$id]=1
+    else
+        if [[ "$preset_profile" != custom && ( "$default" == all || "$default" == "$base" ) ]] \
+            && (( !sync || introduced > saved_schema )); then
+            selected[$id]=1
+        fi
+    fi
+done < "$root/packages/catalog"
+if [[ "$base" == developer ]]; then selected[plugins]=1; fi
+if ((!sync)) && [[ "$base" == developer ]] &&
+    { [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] || [[ "$(uname -s)" == Darwin && -z "${SSH_CONNECTION:-}" ]]; }; then
+    selected[terminal]=1
+    selected[clipboard]=1
+fi
+change_selection() {
+    local values=$1 operation=$2 id
+    local -a list
+    [[ -z "$values" || "$values" =~ ^[a-z][a-z0-9-]*(,[a-z][a-z0-9-]*)*$ ]] || fail "Invalid component list: $values"
+    IFS=, read -ra list <<< "$values"
+    for id in "${list[@]}"; do
+        [[ " ${packages[*]} ${tools[*]} " == *" $id "* ]] || fail "Unknown component for $base: $id"
+        if [[ "$operation" == add ]]; then
+            selected[$id]=1
+            unset 'removed[$id]'
+        else
+            if [[ " ${required[*]} " == *" $id "* || "$id" == plugins ]]; then fail "$id is required by the profile."; fi
+            unset 'selected[$id]'
+            removed[$id]=1
+        fi
+    done
+}
+if ((sync)); then
+    change_selection "$saved_packages" add
+    change_selection "$saved_tools" add
+fi
+if [[ "$profile" == developer ]] && ((!sync)); then
+    for id in parsers python web lua shell go rust cpp; do selected[$id]=1; done
+fi
+if [[ -n "$theme" ]]; then selected[skin-pack]=1; fi
+change_selection "$add" add
+change_selection "$remove" remove
+explicit_language=0
+if [[ "$base" == developer ]]; then
+    dependencies[terminal]=font
+    dependencies[parsers]=syntax
+    # Explicit CLI language group additions also enable their editor integrations.
+    for tool in python web lua shell go cpp rust; do
+        if [[ ",$add," == *",$tool,"* ]]; then explicit_language=1; fi
+        if [[ ",$add," == *",$tool,"* || ( "$profile" == developer && "$sync" == 0 ) ]]; then
+            if [[ "$tool" == rust ]]; then dependencies[$tool]=formatters; else dependencies[$tool]=language-tools,formatters; fi
+        fi
+    done
+fi
+changed=1
+while ((changed)); do
+    changed=0
+    for id in "${packages[@]}" "${tools[@]}"; do
+        [[ -n "${selected[$id]:-}" ]] || continue
+        needs=${dependencies[$id]:-}
+        for dependency in ${needs//,/ }; do
+            [[ -z "${removed[$dependency]:-}" ]] || fail "$id requires $dependency."
+            if [[ -z "${selected[$dependency]:-}" ]]; then
+                selected[$dependency]=1
+                changed=1
+            fi
+        done
+        # Match the wizard defaults for new desktop modules. Sync keeps the saved
+        # tool choices for modules that were already installed.
+        if ((!interactive)) && [[ "$profile" == custom && -n "${recommended_tools[$id]:-}" ]] &&
+            { ((!sync)) || [[ ",$saved_packages," != *",$id,"* ]]; }; then
+            recommends=${recommended_tools[$id]}
+            for tool in ${recommends//,/ }; do
+                [[ "$tool" != - && "$tool" != rg && -z "${removed[$tool]:-}${selected[$tool]:-}" ]] || continue
+                case "$tool" in python|web|lua|shell|go|rust|cpp|ruff) ((explicit_language == 0)) || continue ;; esac
+                if [[ "$tool" == ruff && -n "${selected[python]:-}" ]]; then continue; fi
+                selected[$tool]=1
+                changed=1
+            done
+        fi
+    done
+done
+if [[ -n "${selected[skin-pack]:-}" ]]; then
+    theme=${theme:-$saved_theme}
+    if [[ "$base" == server ]]; then theme=${theme:-smart-server}; fi
+    case "$theme" in
+        ''|smart-server|smart-mocha|smart-night|smart-gruvbox|smart-kanagawa) ;;
+        *) fail "Unknown skin: $theme" ;;
+    esac
+elif [[ -n "$theme" ]]; then
+    fail '--theme requires skin-pack.'
+fi
+if ((offline)); then
+    [[ "$base" == server ]] || fail 'Offline installation currently supports the server base.'
+    for id in "${tools[@]}"; do
+        [[ -z "${selected[$id]:-}" ]] || fail "Offline server installation requires a bundle without the optional tool: $id"
+    done
+fi
+
+csv() { local IFS=,; printf '%s' "$*"; }
+chosen_packages=()
+chosen_tools=()
+skipped_plugins=()
+declare -A used_plugins=() known_plugins=()
+legacy=(editor config)
+for id in "${packages[@]}"; do
+    if [[ -n "${selected[$id]:-}" ]]; then chosen_packages+=("$id"); fi
+    providers=${upstream[$id]:-}
+    for plugin in ${providers//,/ }; do
+        known_plugins[$plugin]=1
+        if [[ -n "${selected[$id]:-}" ]]; then used_plugins[$plugin]=1; fi
+    done
+done
+if [[ "$base" == developer ]]; then
+    while IFS= read -r plugin; do
+        if [[ -z "${used_plugins[$plugin]:-}" ]]; then skipped_plugins+=("$plugin"); fi
+    done < <(printf '%s\n' "${!known_plugins[@]}" | LC_ALL=C sort)
+fi
+assets=$root/packages
+verify_asset() {
+    local name=$1 expected actual
+    expected=$(awk -v name="$name.tar.gz" '$2 == name { print $1 }' "$assets/SHA256SUMS")
+    [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || fail "No bundled checksum for $name"
+    actual=$(sha256sum "$assets/$name.tar.gz")
+    [[ "${actual%% *}" == "$expected" ]] || fail "Bundled package failed verification: $name"
+}
+
+for id in "${chosen_packages[@]}"; do
+    if [[ -n "$bundle" ]]; then
+        [[ -d "$bundle/nvim-$id/lua" ]] || fail "Missing package nvim-$id in $bundle"
+    else
+        verify_asset "$id"
+    fi
+done
+config_source=$root
+if [[ "$base" == server ]]; then config_source=$root/profiles/server; fi
+[[ -f "$config_source/init.lua" ]] || fail "Missing configuration: $config_source/init.lua"
+if ((offline && !dry && !check)); then
+    PATH="$HOME/.local/bin:$PATH" nvim --headless -u NONE -i NONE -n '+if !has("nvim-0.10") | cquit | endif' +qa \
+        || fail 'Offline server installation requires Neovim 0.10 or newer in PATH.'
+fi
+
+backend="$root/setup.bash"
+work=$(mktemp -d)
+stage=$work/config
+mkdir -p -- "$stage/lua" "$stage/pack/nvim-profile/opt"
+for item in init.lua lua ftplugin after extras lazy-lock.json README.md README.UK.md SETUP_DEBIAN.md SETUP_DEBIAN.UK.md; do
+    if [[ -e "$config_source/$item" ]]; then cp -R -- "$config_source/$item" "$stage/"; fi
+done
+if [[ "$base" == developer ]]; then
+    mkdir -p -- "$stage/bin" "$stage/packages"
+    cp -p -- "$root/bin/nvim-ide" "$stage/bin/"
+    cp -- "$assets/README.md" "$assets/catalog" "$stage/packages/"
+fi
+cp -- "$root/lua/nvim_profile.lua" "$stage/lua/"
+{
+    printf 'version=1\npackages=%s\n' "$(csv "${chosen_packages[@]}")"
+    printf 'theme=%s\n' "$theme"
+    release=$(sed -n 's/^local release_version = "\([^"]*\)".*/\1/p' "$root/lua/plugins/dashboard.lua")
+    printf 'product=nvim-ide\nrelease=%s\n' "$release"
+    printf 'skip_plugins=%s\n' "$(csv "${skipped_plugins[@]}")"
+    for id in "${chosen_packages[@]}"; do
+        package=$stage/pack/nvim-profile/opt/nvim-$id
+        mkdir -p -- "$package"
+        if [[ -n "$bundle" ]]; then
+            cp -- "$bundle/nvim-$id/README.md" "$package/"
+            for directory in lua colors licenses doc plugin; do
+                if [[ -d "$bundle/nvim-$id/$directory" ]]; then cp -R -- "$bundle/nvim-$id/$directory" "$package/"; fi
+            done
+        else
+            tar -xzf "$assets/$id.tar.gz" -C "$package"
+        fi
+        # Hash the actual runtime files, including local work that has no Git revision yet.
+        digest=$(cd -- "$package" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
+        printf 'package.%s=%s\n' "$id" "${digest%% *}"
+    done
+} > "$stage/profile.lock"
+if ((interactive)); then
+    declare -A recommended=()
+    for id in "${chosen_packages[@]}"; do
+        needs=${recommended_tools[$id]}
+        if [[ "$needs" != - ]]; then
+            for tool in ${needs//,/ }; do recommended[$tool]=1; done
+        fi
+    done
+    probe=(editor)
+    for id in "${tools[@]}"; do
+        case "$id" in
+            parsers|python|web|lua|shell|go|rust|cpp|node)
+                [[ -n "${recommended[$id]:-}" ]] || continue ;;
+            ruff) [[ "$base" == server || -z "${recommended[python]:-}" ]] || continue ;;
+        esac
+        probe+=("$id")
+    done
+    NVIM_SETUP_SOURCE=$stage "$BASH" "$backend" --appname "$app" --dependency-status "$(csv "${probe[@]}")" > "$work/status"
+    options=()
+    case "$profile" in developer) name=Dev ;; server) name=Server ;; custom) name=Custom ;; esac
+    prompt="$name · Required components:"
+    while IFS=$'\t' read -r id status label; do
+        case "$status" in
+            OK) status=installed ;;
+            old) status=outdated ;;
+        esac
+        if [[ "$id" == editor || "$id" == plugins || ( "$id" == rg && "$base" == developer ) ]]; then
+            case "$id" in editor) label=Neovim ;; plugins) label=plugins ;; rg) label=rg ;; esac
+            prompt+=" $label [$status]"
+            continue
+        fi
+        flag=OFF
+        if [[ "$base" == developer ]] &&
+            [[ -n "${recommended[$id]:-}" || -n "${selected[$id]:-}" ]]; then flag=ON; fi
+        options+=("$id" "[$status] $label" "$flag")
+    done < "$work/status"
+    prompt+=$'\nRecommended tools are preselected. Review the install plan next.'
+    picked=$(checklist 'Dependencies' "$prompt" "${options[@]}") || exit 0
+    for id in "${tools[@]}"; do [[ "$id" == plugins ]] || unset 'selected[$id]'; done
+    for id in $picked; do selected[$id]=1; done
+    if [[ -n "${selected[terminal]:-}" ]]; then selected[font]=1; fi
+fi
+for id in "${tools[@]}"; do
+    if [[ -n "${selected[$id]:-}" ]]; then chosen_tools+=("$id"); legacy+=("$id"); fi
+done
+printf 'Profile %s (%s) for %s\nPackages: %s\nTools: %s\n' \
+    "$profile" "$base" "$target" "${chosen_packages[*]}" "${chosen_tools[*]:-none}"
+if [[ -n "$theme" ]]; then printf 'Default skin: %s\n' "$theme"; fi
+{
+    printf 'schema=%s\nprofile=%s\nbase=%s\n' "$schema" "$profile" "$base"
+    printf 'packages=%s\n' "$(csv "${chosen_packages[@]}")"
+    printf 'tools=%s\n' "$(csv "${chosen_tools[@]}")"
+    printf 'theme=%s\n' "$theme"
+} > "$stage/profile.conf"
+args=(--appname "$app" --install "$(csv "${legacy[@]}")")
+if ((check)); then args+=(--check); fi
+if ((dry)); then args+=(--dry-run); fi
+if ((!dry && !check)); then
+    if ((interactive)); then
+        NVIM_SETUP_SOURCE=$stage "$BASH" "$backend" "${args[@]}" --dry-run
+        read -r -p 'Install this profile and the listed dependencies, backing up the existing configuration? [Y/n] ' answer || exit 0
+        case "$answer" in ''|[Yy]*) ;; *) exit 0 ;; esac
+        assume_yes=1
+    fi
+    if [[ -z "$lock" ]]; then lock_install "$target"; fi
+fi
+NVIM_SETUP_YES=$assume_yes NVIM_SETUP_SOURCE=$stage NVIM_PROFILE_OFFLINE=$offline "$BASH" "$backend" "${args[@]}"

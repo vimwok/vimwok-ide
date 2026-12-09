@@ -1,14 +1,17 @@
 -- ~/.config/nvim/lua/plugins/aerial.lua
 -- Code outline sidebar - symbols navigation
 
+local profile = package.loaded.nvim_profile
 return {
     "stevearc/aerial.nvim",
+    enabled = not profile or profile.enabled("code-outline"),
     cmd = { "AerialToggle", "AerialNavToggle", "AerialOpen", "AerialNext", "AerialPrev" },
     dependencies = {
         "nvim-treesitter/nvim-treesitter",
         "nvim-tree/nvim-web-devicons"
     },
     config = function()
+        if profile then return require("nvim_code_outline").setup() end
         require("aerial").setup({
             -- Priority list of backends
             backends = {"lsp", "treesitter", "markdown", "man"},
@@ -151,6 +154,11 @@ return {
                 whitespace = "  ",
             },
 
+            nav = {
+                min_width = 0.2, max_width = 0.28, min_height = { 5, 0.1 },
+                win_opts = { winblend = 0 },
+                keymaps = { q = "actions.close", ["<Esc>"] = "actions.close" },
+            },
             float = {
                 border = "rounded",
                 relative = "cursor",

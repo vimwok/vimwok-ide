@@ -1,4 +1,6 @@
 -- Filter exact directory components in rg, including nested environments.
+local profile = package.loaded.nvim_profile
+if profile and profile.enabled("project-search") then return require("nvim_project_search.rg") end
 local M = {}
 local excluded = { "node_modules", "__pycache__", ".venv", "venv" }
 local function flags(ignored)

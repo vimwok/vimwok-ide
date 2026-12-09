@@ -1,6 +1,8 @@
 -- ~/.config/nvim/lua/plugins/theme.lua
 -- Multiple themes with Telescope switcher support
 
+local profile = package.loaded.nvim_profile
+local extra_themes = not profile or profile.enabled("skin-pack")
 return {
     -- Catppuccin theme
     {
@@ -101,6 +103,7 @@ return {
     -- Tokyo Night theme
     {
         "folke/tokyonight.nvim",
+        enabled = extra_themes,
         lazy = true,
         priority = 999,
         config = function()
@@ -128,6 +131,7 @@ return {
     -- Gruvbox Material theme
     {
         "sainnhe/gruvbox-material",
+        enabled = extra_themes,
         lazy = true,
         priority = 998,
         config = function()
@@ -144,6 +148,7 @@ return {
     -- Kanagawa theme
     {
         "rebelot/kanagawa.nvim",
+        enabled = extra_themes,
         lazy = true,
         priority = 997,
         config = function()
@@ -180,6 +185,7 @@ return {
     -- Nord theme
     {
         "shaunsingh/nord.nvim",
+        enabled = extra_themes,
         lazy = true,
         priority = 996,
         config = function()
@@ -194,6 +200,7 @@ return {
     -- One Dark theme
     {
         "navarasu/onedark.nvim",
+        enabled = extra_themes,
         lazy = true,
         priority = 995,
         config = function()

@@ -1,8 +1,10 @@
 -- ~/.config/nvim/lua/plugins/nvim-tree.lua
 -- Modal file explorer with cached project history and safe tab logic.
 
+local profile = package.loaded.nvim_profile
 return {
     "nvim-tree/nvim-tree.lua",
+    enabled = not profile or profile.enabled("project-tree"),
     cmd = { "NvimTreeModal", "NvimTreeToggle", "NvimTreeOpen", "NvimTreeFocus", "NvimTreeRootHistory", "NvimTreeClearHistory" },
     init = function()
         vim.g.loaded_netrw = 1
@@ -10,6 +12,7 @@ return {
         vim.api.nvim_create_autocmd("VimEnter", { once = true, callback = function()
             local path = vim.fn.argv(0)
             if type(path) == "string" and vim.fn.isdirectory(path) == 1 then
+                if profile then return require("nvim_project_tree").open(path) end
                 require("lazy").load({ plugins = { "nvim-tree.lua" } })
                 require("nvim-tree.api").tree.open({ path = path })
             end
@@ -20,6 +23,7 @@ return {
         "nvim-lua/plenary.nvim",
     },
     config = function()
+        if profile then return require("nvim_project_tree").prepare() end
         -- Disable netrw (conflicts with nvim-tree).
         vim.g.loaded_netrw = 1
         vim.g.loaded_netrwPlugin = 1

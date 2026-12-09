@@ -1,0 +1,27 @@
+# package availability default introduced-schema dependencies upstream-plugins recommended-tools description
+editor-core all required 1 - - - Safe file writes, swap handling and large-file limits
+shortcuts-manager all required 1 editor-core - - Key bindings, Ukrainian layout and keyboard reference
+smart-tabs all required 1 editor-core,picker - - File tabs and buffer lists
+picker all required 1 editor-core - - Searchable selection menus
+workspaces all required 1 editor-core - - Named workspaces and sessions
+buffer-search all all 1 editor-core - - Find and replace in the current buffer
+project-tree all all 2 editor-core,picker nvim-tree.lua - File explorer and project history
+project-search all all 2 editor-core todo-comments.nvim rg Find files, grep and replace across a project
+terminal-tools all all 3 editor-core - - Terminal windows and project REPLs
+formatters all developer 3 editor-core - python,web,lua,shell,go,rust,cpp,ruff Format documents and sort Python imports
+language-tools developer developer 3 editor-core nvim-lspconfig,mason-lspconfig.nvim,schemastore.nvim,cmp-nvim-lsp python,web,lua,shell,go,cpp Language servers and Python environments
+skin-pack all all 1 editor-core tokyonight.nvim,gruvbox-material,kanagawa.nvim,nord.nvim,onedark.nvim - Color schemes and theme previews
+git-signs developer developer 1 editor-core gitsigns.nvim - Git hunks, diffs and blame
+start-screen all all 4 - dashboard-nvim - Startup dashboard
+undo-browser all all 4 - undotree - Browse undo history
+editor-settings developer required 4 - - - Filetype settings, indentation and line width
+editor-ui developer developer 4 - lualine.nvim,indent-blankline.nvim,nvim-scrollbar - Status line, scrollbar and indent guides
+syntax developer developer 4 editor-core nvim-treesitter parsers Tree-sitter syntax highlighting
+completion developer developer 4 editor-core nvim-cmp,cmp-buffer,cmp-path,cmp-nvim-lsp - Insert-mode completion and snippets
+folding developer developer 4 editor-core nvim-ufo,promise-async - Code folds and previews
+code-outline developer developer 4 editor-core,syntax aerial.nvim - Document symbols and outline
+document-view developer developer 4 editor-core,syntax render-markdown.nvim - Markdown and reStructuredText rendering
+diagnostics developer developer 4 editor-core trouble.nvim - Diagnostic lists and feature health
+jump developer developer 4 - flash.nvim - Jump to text and syntax nodes
+copilot developer developer 4 - copilot.vim node Copilot suggestions and account controls
+ai-mentor developer developer 5 - - - Mentor chat, code explanations and review
