@@ -89,6 +89,11 @@ case "$APP" in
 esac
 launcher_app="$HOME/Applications/$launcher_title.app"
 launcher_icon="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps/vimwok-ide.png"
+if [[ "$os" != Darwin && -f "$ROOT/extras/vimwok-ide.png" ]]; then
+    # Desktop shells can cache icons by path even after their file contents change.
+    icon_hash=$(sha256sum < "$ROOT/extras/vimwok-ide.png")
+    launcher_icon="${launcher_icon%.png}-${icon_hash:0:16}.png"
+fi
 if [[ "$os" == Darwin && ! -d "$launcher_app" ]]; then
     legacy_app="$HOME/Applications/${launcher_title/#VimWok IDE/Neovim IDE}.app"
     if [[ -d "$legacy_app" ]]; then launcher_app=$legacy_app; fi
