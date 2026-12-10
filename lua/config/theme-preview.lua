@@ -22,7 +22,8 @@ function M.dashboard(source)
                 local body = line:sub(leading + 1)
                 if compact and header[body:sub(1, 3)] then
                     if not compact_title then
-                        rows[#rows + 1] = string.rep(" ", math.max(0, math.floor((width - 8) / 2))) .. "NVIM IDE"
+                        local title = "VimWok IDE"
+                        rows[#rows + 1] = string.rep(" ", math.max(0, math.floor((width - #title) / 2))) .. title
                         compact_title = true
                     end
                 else

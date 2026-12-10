@@ -9,7 +9,7 @@ function M.setup()
     local layout = vim.g.nvim_easy_ukrainian_layout or vim.env.NVIM_EASY_UKRAINIAN_LAYOUT or "mac"
     assert(layout == "mac" or layout == "windows", "Ukrainian layout must be mac or windows")
     vim.g.nvim_easy_ukrainian_layout = layout
-    -- Apple Ukrainian swaps the physical positions of і and и.
+    -- Apple Ukrainian swaps the physical positions of U+0456 and U+0438.
     if layout == "mac" then
         ukrainian = vim.fn.tr(ukrainian, "іи", "иі")
         upper_ua = vim.fn.tr(upper_ua, "ІИ", "ИІ")

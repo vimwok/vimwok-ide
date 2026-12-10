@@ -129,7 +129,7 @@ return {
         { "q / <Esc>", "n", "Close project history", "Закрити історію проєктів" },
     } },
     { id = "buffers", package = "smart-tabs", en = "Open files (Space bl / bb / F10)", uk = "Відкриті файли (Space bl / bb / F10)", entries = {
-        { "Text", "i", "Digits filter any part of buffer IDs; other text filters paths; % current, + unsaved, h hidden", "Цифри фільтрують ID за входженням; інший текст — шляхи; % — поточний, + — незбережений, h — прихований" },
+        { "Text", "i", "Digits filter any part of buffer IDs; other text filters paths; % current, + unsaved, h hidden", "Цифри фільтрують ID за входженням; інший текст - шляхи; % - поточний, + - незбережений, h - прихований" },
         { "<C-n> / <C-j> / <Down>", "i", "Next file", "Наступний файл" },
         { "<C-p> / <C-k> / <Up>", "i", "Previous file", "Попередній файл" },
         { "j / k", "n", "Next / previous file", "Наступний / попередній файл" },

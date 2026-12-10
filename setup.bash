@@ -83,10 +83,16 @@ done
 TARGET=${XDG_CONFIG_HOME:-$HOME/.config}/$APP
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}/$APP
 case "$APP" in
-    nvim|nvim-ide) launcher_id=nvim-ide; launcher_title='Neovim IDE' ;;
-    nvim-ide-custom) launcher_id=$APP; launcher_title='Neovim IDE (Custom)' ;;
-    *) launcher_id=nvim-ide-profile-$APP-gui; launcher_title="Neovim IDE ($APP)" ;;
+    nvim|nvim-ide) launcher_id=nvim-ide; launcher_title='VimWok IDE' ;;
+    nvim-ide-custom) launcher_id=$APP; launcher_title='VimWok IDE (Custom)' ;;
+    *) launcher_id=nvim-ide-profile-$APP-gui; launcher_title="VimWok IDE ($APP)" ;;
 esac
+launcher_app="$HOME/Applications/$launcher_title.app"
+launcher_icon="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps/vimwok-ide.png"
+if [[ "$os" == Darwin && ! -d "$launcher_app" ]]; then
+    legacy_app="$HOME/Applications/${launcher_title/#VimWok IDE/Neovim IDE}.app"
+    if [[ -d "$legacy_app" ]]; then launcher_app=$legacy_app; fi
+fi
 MIN=0.10.0; [[ "$PROFILE" != ide ]] || MIN=0.11.3
 CALLER_PATH=$PATH
 export PATH="$HOME/.local/bin:$PATH"
@@ -203,11 +209,11 @@ status() {
         terminal)
             found alacritty && [[ -x "$HOME/.local/bin/$launcher_id" ]] || return 1
             if [[ "$os" == Darwin ]]; then
-                [[ -f "$HOME/Applications/$launcher_title.app/Contents/Info.plist" ]]
+                [[ -f "$launcher_app/Contents/Info.plist" ]]
             else
                 local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
                 [[ -f "$data_home/applications/$launcher_id.desktop"
-                    && -f "$data_home/icons/hicolor/scalable/apps/nvim-ide.svg" ]]
+                    && -f "$launcher_icon" ]]
             fi ;;
         clipboard)
             if [[ "$os" == Darwin ]]; then found pbcopy && found pbpaste; return; fi
@@ -730,7 +736,7 @@ EOF
         printf ' -o %q -e %q "$@"\n' 'window.startup_mode="Maximized"' "$nvim"
     } > "$work/launcher"
     if [[ "$os" == Darwin ]]; then
-        local app_dir="$HOME/Applications/$title.app" bundle="$work/$title.app"
+        local app_dir=$launcher_app bundle="$work/$title.app"
         mkdir -p -- "$HOME/Applications" "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
         cat > "$bundle/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -739,6 +745,7 @@ EOF
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIdentifier</key><string>io.orbisgloria.nvim-ide.$id</string>
 <key>CFBundleName</key><string>$title</string>
+<key>CFBundleDisplayName</key><string>$title</string>
 <key>CFBundleExecutable</key><string>nvim-ide</string>
 <key>CFBundleIconFile</key><string>nvim-ide.icns</string>
 </dict></plist>
@@ -752,18 +759,18 @@ EOF
         printf 'Application shortcut: %s\n' "$app_dir"
     else
         local desktop="$data_home/applications/$id.desktop"
-        local icon="$data_home/icons/hicolor/scalable/apps/nvim-ide.svg"
         local exec_path
         # Exec values have separate escaping rules for the desktop file and its argument parser.
         exec_path=$(printf '%s' "$launcher" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g')
         sed -e "s/^Name=.*/Name=$title/" -e "s/^StartupWMClass=.*/StartupWMClass=$id/" \
-            -e '/^Exec=/d' -e '/^TryExec=/d' "$ROOT/extras/nvim-ide.desktop" > "$work/launcher.desktop"
-        printf 'Exec="%s" %%F\n' "$exec_path" >> "$work/launcher.desktop"
+            -e '/^Exec=/d' -e '/^TryExec=/d' -e '/^Icon=/d' \
+            "$ROOT/extras/nvim-ide.desktop" > "$work/launcher.desktop"
+        printf 'Exec="%s" %%F\nIcon=%s\n' "$exec_path" "${launcher_icon//\\/\\\\}" >> "$work/launcher.desktop"
         desktop-file-validate "$work/launcher.desktop"
-        mkdir -p -- "$(dirname "$desktop")" "$(dirname "$icon")"
-        if ! cmp -s "$ROOT/extras/nvim-ide.svg" "$icon"; then
-            backup "$icon"
-            install -m 644 "$ROOT/extras/nvim-ide.svg" "$icon"
+        mkdir -p -- "$(dirname "$desktop")" "$(dirname "$launcher_icon")"
+        if ! cmp -s "$ROOT/extras/vimwok-ide.png" "$launcher_icon"; then
+            backup "$launcher_icon"
+            install -m 644 "$ROOT/extras/vimwok-ide.png" "$launcher_icon"
         fi
         if ! cmp -s "$work/launcher.desktop" "$desktop"; then
             backup "$desktop"

@@ -2,7 +2,7 @@
 -- Dashboard.
 
 -- Release version.
-local release_version = "v2.8.0"
+local release_version = "v2.9.0"
 local profile = package.loaded.nvim_profile
 
 return {
@@ -25,15 +25,6 @@ return {
         local v = vim.version()
         local nvim_version = string.format("v%d.%d.%d", v.major, v.minor, v.patch)
 
-        -- Dynamic year range.
-        local base_year = 2025
-        local current_year = os.date("*t").year
-        local year_label = tostring(base_year)
-        if current_year > base_year then
-            local short_suffix = tostring(current_year)
-            year_label = string.format("%d-%s", base_year, short_suffix)
-        end
-
         db.setup(
             {
                 theme = "doom",
@@ -44,12 +35,12 @@ return {
                         "  ╭───────────────────────────────────────────────────────────────╮  ",
                         "  │                                                               │─╮",
                         "  │                                                               │ │",
-                        "  │    ███╗   ██╗██╗   ██╗██╗███╗   ███╗    ██╗██████╗ ███████╗   │ │",
-                        "  │    ████╗  ██║██║   ██║██║████╗ ████║    ██║██╔══██╗██╔════╝   │ │",
-                        "  │    ██╔██╗ ██║██║   ██║██║██╔████╔██║    ██║██║  ██║█████╗     │ │",
-                        "  │    ██║╚██╗██║╚██╗ ██╔╝██║██║╚██╔╝██║    ██║██║  ██║██╔══╝     │ │",
-                        "  │    ██║ ╚████║ ╚████╔╝ ██║██║ ╚═╝ ██║    ██║██████╔╝███████╗   │ │",
-                        "  │    ╚═╝  ╚═══╝  ╚═══╝  ╚═╝╚═╝     ╚═╝    ╚═╝╚═════╝ ╚══════╝   │ │",
+                        "  │    ██╗   ██╗ ██╗ ███╗   ███╗ ██╗    ██╗  ██████╗  ██╗  ██╗    │ │",
+                        "  │    ██║   ██║ ██║ ████╗ ████║ ██║    ██║ ██╔═══██╗ ██║ ██╔╝    │ │",
+                        "  │    ██║   ██║ ██║ ██╔████╔██║ ██║ █╗ ██║ ██║   ██║ █████╔╝     │ │",
+                        "  │    ╚██╗ ██╔╝ ██║ ██║╚██╔╝██║ ██║███╗██║ ██║   ██║ ██╔═██╗     │ │",
+                        "  │     ╚████╔╝  ██║ ██║ ╚═╝ ██║ ╚███╔███╔╝ ╚██████╔╝ ██║  ██╗    │ │",
+                        "  │      ╚═══╝   ╚═╝ ╚═╝     ╚═╝  ╚══╝╚══╝   ╚═════╝  ╚═╝  ╚═╝    │ │",
                         "  │             Welcome to your development environment!         │ │",
                         "  │                                                               │ │",
                         "  ╰───────────────────────────────────────────────────────────────╯ │",
@@ -99,7 +90,7 @@ return {
                     },
                     footer = {
                         "",
-                        string.format("🄯%s NVIM-IDE %s", year_label, release_version),
+                        string.format("VimWok IDE %s", release_version),
                         string.format(" NVim %s", nvim_version),
                     }
                 }

@@ -1,5 +1,5 @@
 -- A console editor: all editing and highlighting work without external tools.
-if vim.fn.has("nvim-0.10") == 0 then error("nvim-ide Server requires Neovim 0.10 or newer") end
+if vim.fn.has("nvim-0.10") == 0 then error("VimWok IDE Server requires Neovim 0.10 or newer") end
 vim.g.mapleader, vim.g.maplocalleader = " ", ","
 for _, provider in ipairs({ "python3", "node", "ruby", "perl" }) do
     vim.g["loaded_" .. provider .. "_provider"] = 0

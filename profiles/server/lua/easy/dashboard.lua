@@ -16,7 +16,7 @@ local profile = package.loaded.nvim_profile
 if profile and not profile.enabled("project-search") then
     buttons = vim.tbl_filter(function(button) return button[3]:sub(1, 9) ~= "<leader>f" end, buttons)
 end
-local title = "nvim-ide server " .. require("easy.version")
+local title = "VimWok IDE Server " .. require("easy.version")
 if profile then
     local dashboard = require("nvim_start_screen.native")
     return setmetatable({
@@ -24,12 +24,12 @@ if profile then
     }, { __index = dashboard })
 end
 local logo = {
-    "███╗   ██╗██╗   ██╗██╗███╗   ███╗",
-    "████╗  ██║██║   ██║██║████╗ ████║",
-    "██╔██╗ ██║██║   ██║██║██╔████╔██║",
-    "██║╚██╗██║╚██╗ ██╔╝██║██║╚██╔╝██║",
-    "██║ ╚████║ ╚████╔╝ ██║██║ ╚═╝ ██║",
-    "╚═╝  ╚═══╝  ╚═══╝  ╚═╝╚═╝     ╚═╝",
+    "██╗   ██╗ ██╗ ███╗   ███╗ ██╗    ██╗  ██████╗  ██╗  ██╗",
+    "██║   ██║ ██║ ████╗ ████║ ██║    ██║ ██╔═══██╗ ██║ ██╔╝",
+    "██║   ██║ ██║ ██╔████╔██║ ██║ █╗ ██║ ██║   ██║ █████╔╝",
+    "╚██╗ ██╔╝ ██║ ██║╚██╔╝██║ ██║███╗██║ ██║   ██║ ██╔═██╗",
+    " ╚████╔╝  ██║ ██║ ╚═╝ ██║ ╚███╔███╔╝ ╚██████╔╝ ██║  ██╗",
+    "  ╚═══╝   ╚═╝ ╚═╝     ╚═╝  ╚══╝╚══╝   ╚═════╝  ╚═╝  ╚═╝",
 }
 local display = { number = false, relativenumber = false, signcolumn = "no", colorcolumn = "",
     list = false, spell = false, wrap = false, cursorline = false, foldcolumn = "0", scrolloff = 0, sidescrolloff = 0,
@@ -70,7 +70,7 @@ function M.render(win)
     local content, styles = {}, {}
     local width, height = vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win)
     if layout and layout.buf == M.buf and layout.width == width and layout.height == height then return end
-    local panel = math.max(1, math.min(58, width - 4))
+    local panel = math.max(1, math.min(60, width - 4))
     local function fit(text, limit)
         while vim.fn.strdisplaywidth(text) > limit do text = vim.fn.strcharpart(text, 0, vim.fn.strchars(text) - 1) end
         return text

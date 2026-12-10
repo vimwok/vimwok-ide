@@ -3,6 +3,7 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.normalize(debug.getinfo(1, "S"
 root = vim.fn.fnamemodify(root, ":p"):gsub("/$", "")
 vim.opt.rtp:prepend(root)
 local packages, order, actions = { ide = {} }, { "ide" }, {}
+local sources = {}
 local function read(path) return table.concat(vim.fn.readfile(path), "\n") end
 local function replace(path, block)
     local original = read(path)
@@ -23,7 +24,11 @@ for _, line in ipairs(vim.fn.readfile(root .. "/packages/catalog")) do
     if id then
         packages[id] = {}
         order[#order + 1] = id
-        local path = root .. "/../nvim-" .. id .. "/lua/nvim_" .. id:gsub("-", "_") .. "/actions.lua"
+        local source = root .. "/../vimwok-" .. id
+        local legacy = root .. "/../nvim-" .. id
+        if vim.fn.isdirectory(source) == 0 and vim.fn.isdirectory(legacy) == 1 then source = legacy end
+        sources[id] = source
+        local path = source .. "/lua/nvim_" .. id:gsub("-", "_") .. "/actions.lua"
         if vim.fn.filereadable(path) == 1 then
             for _, action in ipairs(dofile(path)) do actions[action.id] = action end
         end
@@ -64,10 +69,10 @@ for _, uk in ipairs({ false, true }) do
             end
         end
         local body = table.concat(block, "\n\n")
-        all[#all + 1] = "### nvim-" .. id .. "\n\n" .. body
+        all[#all + 1] = "### vimwok-" .. id .. "\n\n" .. body
         if id ~= "ide" and uk == (id == "ai-mentor") then
-            replace(root .. "/../nvim-" .. id .. "/README.md",
-                (uk and "## Клавіші у профілі розробника\n\n`<leader>` — пробіл." or
+            replace(sources[id] .. "/README.md",
+                (uk and "## Клавіші у профілі розробника\n\n`<leader>` - пробіл." or
                     "## Developer profile shortcuts\n\n`<leader>` is Space.") .. "\n\n" .. body)
         end
     end

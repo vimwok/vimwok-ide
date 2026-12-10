@@ -1,8 +1,8 @@
-# Підготовка Neovim IDE на Debian
+# Підготовка VimWok IDE на Debian
 
 [English](SETUP_DEBIAN.md) · [Конфігурація редактора та клавіші](README.UK.md)
 
-Ця інструкція описує підготовку Debian 13 (trixie) до роботи з Neovim IDE:
+Ця інструкція описує підготовку Debian 13 (trixie) до роботи з VimWok IDE:
 Neovim, шрифти, конфігурацію, мовні інструменти й необов'язковий пункт меню
 для запуску в окремому вікні термінала. Команди розраховані на Bash і стандартні
 XDG-шляхи. Якщо задано `XDG_CONFIG_HOME` чи інші XDG-змінні, використовуй свої шляхи.
@@ -152,8 +152,8 @@ DejaVu Sans Mono. Вибери цю точну назву в профілі те
 Клонуй репозиторій і вибери профіль розробника. Щоб оновити наявний стандартний конфіг, вкажи `--appname nvim`. Встановлювач ставить вибрані пакети, відновлює зафіксовані ревізії зовнішніх провайдерів і зберігає резервну копію попереднього конфігу. Сесії та файли історії скасувань залишаються в каталогах даних профілю.
 
 ```sh
-git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git
-cd nvim-ide
+git clone --branch master https://github.com/vimwok/vimwok-ide.git
+cd vimwok-ide
 bash setup.sh --profile developer --appname nvim
 nvim
 ```
@@ -350,10 +350,11 @@ style = "Bold Italic"
 ```sh
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
 install -m 755 "$HOME/.config/nvim/bin/nvim-ide" "$HOME/.local/bin/nvim-ide"
-install -Dm644 "$HOME/.config/nvim/extras/nvim-ide.svg" \
-  "$HOME/.local/share/icons/hicolor/scalable/apps/nvim-ide.svg"
+icon="$HOME/.local/share/icons/hicolor/256x256/apps/vimwok-ide.png"
+install -Dm644 "$HOME/.config/nvim/extras/vimwok-ide.png" "$icon"
 desktop-file-install \
   --dir="$HOME/.local/share/applications" \
+  --set-key=Icon --set-value="$icon" \
   --set-key=Exec --set-value="\"$HOME/.local/bin/nvim-ide\" %F" \
   --set-key=TryExec --set-value="$HOME/.local/bin/nvim-ide" \
   "$HOME/.config/nvim/extras/nvim-ide.desktop"
@@ -361,7 +362,7 @@ update-desktop-database "$HOME/.local/share/applications"
 nvim-ide
 ```
 
-Після повторного входу до графічної сесії знайди **Neovim IDE** в меню програм
+Після повторного входу до графічної сесії знайди **VimWok IDE** в меню програм
 і за бажанням закріпи на панелі. Скрипт відкриває власне розгорнуте вікно Alacritty
 з класом `NVimIDE`; wmctrl чи окремий графічний редактор не потрібні.
 Це та сама конфігурація, що й у консольного nvim, зі звичайними аргументами:
@@ -381,12 +382,12 @@ printf '"%s"\n' "$HOME/.local/bin/nvim-ide"
 
 2. Відкрий **Системні налаштування → Клавіатура → Комбінації клавіш → Власні
    комбінації** та натисни **Додати власне скорочення**.
-3. Назви його **Neovim IDE**. Встав команду з кроку 1, наприклад
+3. Назви його **VimWok IDE**. Встав команду з кроку 1, наприклад
    `"/home/YOUR_USER/.local/bin/nvim-ide"`, і натисни **Додати**.
 4. Вибери нове скорочення, двічі натисни на **не призначено** у списку
    прив'язок і натисни вільну комбінацію, наприклад **Super+Shift+N**.
 5. Закрий налаштування й натисни комбінацію. Має відкритися максимізоване
-   вікно IDE. За бажанням закріпи **Neovim IDE** з меню програм на панелі.
+   вікно IDE. За бажанням закріпи **VimWok IDE** з меню програм на панелі.
 
 Скорочення ОС запускає редактор і незалежне від leader-комбінацій Neovim.
 У команді скорочення використовуй повний шлях замість `~` або `$HOME`.

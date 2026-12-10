@@ -1,6 +1,6 @@
 -- Core options must be ready before plugins register events or mappings.
 if vim.fn.has("nvim-0.11.3") == 0 then
-    error("Neovim IDE requires Neovim 0.11.3 or newer")
+    error("VimWok IDE requires Neovim 0.11.3 or newer")
 end
 -- This configuration uses Lua plugins; language servers run as separate processes.
 local enabled_providers = vim.g.nvim_ide_enabled_providers or {}
@@ -33,7 +33,7 @@ vim.opt.fillchars:append({ eob = " " })
 vim.opt.shortmess:append("F")
 vim.g.format_on_save = vim.g.format_on_save == true
 
--- Keyboard positions: mac (і=b, и=s) or windows (і=s, и=b).
+-- Keyboard positions: mac (U+0456=b, U+0438=s) or windows (U+0456=s, U+0438=b).
 vim.g.nvim_ide_ukrainian_layout = vim.g.nvim_ide_ukrainian_layout
     or vim.env.NVIM_IDE_UKRAINIAN_LAYOUT or "mac"
 if vim.fn.filereadable(vim.fn.stdpath("config") .. "/profile.lock") == 1 then

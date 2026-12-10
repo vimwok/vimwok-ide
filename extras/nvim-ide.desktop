@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Neovim IDE
+Name=VimWok IDE
 Comment=Edit files in a dedicated terminal window
 Exec=nvim-ide %F
 TryExec=nvim-ide
-Icon=nvim-ide
+Icon=vimwok-ide
 Terminal=false
 Categories=Utility;TextEditor;
 MimeType=text/plain;text/x-python;text/x-c;text/x-c++src;application/x-shellscript;

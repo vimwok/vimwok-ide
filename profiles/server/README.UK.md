@@ -1,4 +1,4 @@
-# nvim-ide Server
+# VimWok IDE Server
 
 [English](README.md)
 
@@ -6,7 +6,7 @@
 
 ## Встановлення
 
-У корені репозиторію `nvim-ide` запусти `./setup.sh` та обери **Server**. Для офлайн-встановлення з наявним сумісним Neovim та подальшого оновлення:
+У корені репозиторію `vimwok-ide` запусти `./setup.sh` та обери **Server**. Для офлайн-встановлення з наявним сумісним Neovim та подальшого оновлення:
 
 ```sh
 ./setup.sh --profile server --offline

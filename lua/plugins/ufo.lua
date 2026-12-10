@@ -91,7 +91,7 @@ return {
         vim.opt.foldenable = true
         vim.opt.foldmethod = "manual"
 
-        -- Custom fold icons: »/◈/◉ for closed, ⌄/◇/◌ for open.
+        -- Use distinct icons for open and closed folds.
         vim.opt.fillchars = {
             foldopen = "◌",
             foldclose = "◉",

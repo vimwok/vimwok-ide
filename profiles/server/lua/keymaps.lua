@@ -49,8 +49,8 @@ function M.groups()
         function(key) if key then M.palette(key) end end)
 end
 function M.help()
-    local lines = { "nvim-ide server " .. require("easy.version") .. " - console editor", "", "Space is the leader; keys are sequential (two seconds between keys).",
-        "The same groups and shared keys are used by nvim-ide.",
+    local lines = { "VimWok IDE Server " .. require("easy.version") .. " - console editor", "", "Space is the leader; keys are sequential (two seconds between keys).",
+        "The same groups and shared keys are used by VimWok IDE.",
         "Native syntax highlighting, editing, navigation and completion.", "" }
     for _, entry in ipairs(M.entries) do lines[#lines + 1] = entry[1] .. "  " .. entry[3] end
     vim.list_extend(lines, { "", "Native Vim: :w :q :wq, Ctrl-W windows, Ctrl-T tag stack, Ctrl-K digraphs, gcc/gc comments.",

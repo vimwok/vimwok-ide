@@ -16,7 +16,7 @@ local current
 local namespace = vim.api.nvim_create_namespace("nvim_ide_health")
 local labels = {
     en = {
-        title = "Neovim IDE · Tools and features", short = "IDE health",
+        title = "VimWok IDE · Tools and features", short = "IDE health",
         controls = "/ Filter  c Clear  r Refresh  e English  u Українська  [[ / ]] Sections  q Close",
         scope = "Availability check only: tools are not executed, installed or validated. Paths use the source project.",
         legend = "OK Found / available · NO Missing · WARN Limited · NATIVE Built in · OFF Not enabled / configured · INFO Details",
@@ -25,9 +25,9 @@ local labels = {
         footer = { "Filter", "Refresh", "Language", "Close" },
     },
     uk = {
-        title = "Neovim IDE · Інструменти й можливості", short = "Діагностика IDE",
+        title = "VimWok IDE · Інструменти й можливості", short = "Діагностика IDE",
         controls = "/ Фільтр  c Очистити  r Оновити  e English  u Українська  [[ / ]] Розділи  q Закрити",
-        scope = "Перевірка доступності: інструменти не запускаються, не встановлюються й не перевіряються виконанням. Шляхи — для вихідного проєкту.",
+        scope = "Перевірка доступності: інструменти не запускаються, не встановлюються й не перевіряються виконанням. Шляхи - для вихідного проєкту.",
         legend = "OK Є / доступно · NO Немає · WARN Обмежено · NATIVE Вбудовано · OFF Не увімкнено / не налаштовано · INFO Подробиці",
         source = "Джерело", filetype = "Тип файла", unnamed = "Буфер без назви", matches = "Можливості", filter = "Фільтр (обидві мови)",
         missing = "не знайдено", install = "Встановлення", empty = "Збігів немає. Натисни c, щоб очистити фільтр.",
@@ -79,7 +79,7 @@ local function render(state, preserve_view)
     append(text.scope, "Comment")
     append(text.legend, "Comment")
     append(text.source .. ": " .. (state.report.file ~= "" and state.report.file or text.unnamed), "Comment")
-    append(text.filetype .. ": " .. (state.report.filetype ~= "" and state.report.filetype or "—"), "Comment")
+    append(text.filetype .. ": " .. (state.report.filetype ~= "" and state.report.filetype or "-"), "Comment")
     append("")
     local count_row = #lines + 1
     append("")
@@ -115,7 +115,7 @@ local function render(state, preserve_view)
     end
     if matched == 0 then append(text.empty, "WarningMsg") end
     lines[count_row] = string.format(" %s: %d / %d · %s: %s", text.matches, matched, total, text.filter,
-        state.query ~= "" and state.query or "—")
+        state.query ~= "" and state.query or "-")
     highlights[#highlights + 1] = { count_row - 1, "Special" }
     vim.bo[state.buf].readonly, vim.bo[state.buf].modifiable = false, true
     vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)

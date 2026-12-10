@@ -1,4 +1,4 @@
-# Neovim IDE 2.8.0
+# VimWok IDE 2.9.0
 
 [Українська](README.UK.md)
 
@@ -11,12 +11,12 @@ version 2 uses native Neovim facilities for sessions, terminals, comments and sn
 Clone the repository and run its installer on Linux or macOS as your normal user.
 
 ```sh
-git clone https://gitlab.com/orbisgloria/nvim-ide.git
-cd nvim-ide
+git clone https://github.com/vimwok/vimwok-ide.git
+cd vimwok-ide
 bash setup.sh
 ```
 
-Run `./setup.sh` or `./setup.bash`. The first screen, **Profiles**, offers three choices.
+Run `./setup.sh` or `./setup.bash`. The first screen, **Profiles**, offers three choices. Online setup fetches public modules from GitHub at their pinned release revisions. It uses the bundled snapshots for Mentor and Copilot. Use `--github-ssh` to fetch all selected modules directly, including those private repositories, if your GitHub SSH account has access.
 
 - **Dev** installs the desktop configuration with all development modules.
 - **Server** installs the separate console configuration from `profiles/server/` for Neovim 0.10+. It works offline using native Neovim features and bundled server-compatible Lua modules.
@@ -167,7 +167,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `Space x` | Checks and diagnostics |
 
 <!-- package-keys -->
-### nvim-ide
+### vimwok-ide
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -194,14 +194,14 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `>` | x | Indent selection right |
 | `<Esc>` | n | Clear search highlight |
 
-### nvim-editor-core
+### vimwok-editor-core
 
 | Key | Mode | Action |
 | --- | --- | --- |
 | `<leader>xL` | n | Buffer performance mode |
 | `<F2>` | n/i | Save file |
 
-### nvim-shortcuts-manager
+### vimwok-shortcuts-manager
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -221,7 +221,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `q / <Esc>` | n | Close the keyboard reference |
 | `<CR>` | n | Read only; does not execute the described action |
 
-### nvim-smart-tabs
+### vimwok-smart-tabs
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -267,7 +267,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<C-c>` | i | Close the tab list |
 | `q / <Esc>` | n | Close the tab list |
 
-### nvim-picker
+### vimwok-picker
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -286,7 +286,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<Esc>` | i | Leave Insert mode; press again in Normal mode to close |
 | `<Esc> / q` | n | Close the picker |
 
-### nvim-workspaces
+### vimwok-workspaces
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -299,7 +299,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<leader>ww` | n | Find workspace |
 | `<leader>wa` | n | Add workspace |
 
-### nvim-buffer-search
+### vimwok-buffer-search
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -321,7 +321,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<Esc> / <C-c>` | n/i | Close the dialog; completed replacements stay undoable |
 | `q` | n | Close from the result list |
 
-### nvim-project-tree
+### vimwok-project-tree
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -388,7 +388,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<C-c>` | i | Close project history |
 | `q / <Esc>` | n | Close project history |
 
-### nvim-project-search
+### vimwok-project-search
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -411,7 +411,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<C-r>` | i | Project replacement: replace selected / collected result lines |
 | `r` | n | Project replacement: replace selected / collected result lines |
 
-### nvim-terminal-tools
+### vimwok-terminal-tools
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -429,7 +429,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | --- | --- | --- |
 | `<C-\><C-n>` | t | Return to Normal mode; native window commands then work |
 
-### nvim-formatters
+### vimwok-formatters
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -440,7 +440,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<leader>dx` | n | Trim trailing whitespace |
 | `<leader>xp` | n | Python tools status |
 
-### nvim-language-tools
+### vimwok-language-tools
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -463,7 +463,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `grt` | n | Go to type definition in tab |
 | `<C-LeftMouse>` | n | Go to definition in tab |
 
-### nvim-skin-pack
+### vimwok-skin-pack
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -471,7 +471,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<leader>us` | n | Select and save theme |
 | `<leader>ui` | n | Current theme |
 
-### nvim-git-signs
+### vimwok-git-signs
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -484,7 +484,7 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `]c` | n | Next Git hunk |
 | `[c` | n | Previous Git hunk |
 
-### nvim-start-screen
+### vimwok-start-screen
 
 #### Dashboard
 
@@ -496,13 +496,13 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `n` | n | New file |
 | `q` | n | Quit editor with confirmation for unsaved changes |
 
-### nvim-undo-browser
+### vimwok-undo-browser
 
 | Key | Mode | Action |
 | --- | --- | --- |
 | `<leader>eu` | n | Undo history |
 
-### nvim-editor-settings
+### vimwok-editor-settings
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -514,17 +514,17 @@ available through `:help index`, and `g?` lists all active explorer mappings.
 | `<leader>dI` | n | Show indentation settings |
 | `<leader>uc` | n | Toggle column guide |
 
-### nvim-editor-ui
+### vimwok-editor-ui
 
 | Key | Mode | Action |
 | --- | --- | --- |
 | `<leader>uI` | n | Toggle indent guides |
 
-### nvim-syntax
+### vimwok-syntax
 
 Highlighting runs automatically. Use `:ParsersInstall` to install parsers.
 
-### nvim-completion
+### vimwok-completion
 
 #### Completion / snippets (Insert / Select)
 
@@ -540,7 +540,7 @@ Highlighting runs automatically. Use `:ParsersInstall` to install parsers.
 | `<C-e>` | i | Close the completion menu |
 | `<C-b> / <C-f>` | i | Scroll completion documentation up / down |
 
-### nvim-folding
+### vimwok-folding
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -557,7 +557,7 @@ Highlighting runs automatically. Use `:ParsersInstall` to install parsers.
 | `<C-u> / <C-d>` | n | Scroll fold preview up / down |
 | `[ / ]` | n | Jump to the top / bottom of the fold preview |
 
-### nvim-code-outline
+### vimwok-code-outline
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -597,13 +597,13 @@ Highlighting runs automatically. Use `:ParsersInstall` to install parsers.
 | `zR / zM` | n | Expand / collapse all outline symbols |
 | `q` | n | Close the code outline |
 
-### nvim-document-view
+### vimwok-document-view
 
 | Key | Mode | Action |
 | --- | --- | --- |
 | `<leader>dr` | n | Toggle Markdown / RST rendering |
 
-### nvim-diagnostics
+### vimwok-diagnostics
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -626,14 +626,14 @@ Highlighting runs automatically. Use `:ParsersInstall` to install parsers.
 | `<CR>` | n | Read health without running commands |
 | `q / <Esc>` | n | Close IDE health |
 
-### nvim-jump
+### vimwok-jump
 
 | Key | Mode | Action |
 | --- | --- | --- |
 | `<leader>fj` | n/x/o | Flash jump |
 | `<leader>fJ` | n/x/o | Flash syntax selection |
 
-### nvim-copilot
+### vimwok-copilot
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -651,7 +651,7 @@ Highlighting runs automatically. Use `:ParsersInstall` to install parsers.
 | `<C-g><C-p>` | i | Previous Copilot suggestion |
 | `<C-g><C-e>` | i | Dismiss the Copilot suggestion |
 
-### nvim-ai-mentor
+### vimwok-ai-mentor
 
 | Key | Mode | Action |
 | --- | --- | --- |
@@ -1052,7 +1052,10 @@ For an independent Alacritty window on Linux:
 ```sh
 mkdir -p ~/.local/bin ~/.local/share/applications
 install -m 755 ~/.config/nvim/bin/nvim-ide ~/.local/bin/nvim-ide
-install -m 644 ~/.config/nvim/extras/nvim-ide.desktop ~/.local/share/applications/nvim-ide.desktop
+icon="$HOME/.local/share/icons/hicolor/256x256/apps/vimwok-ide.png"
+install -Dm644 "$HOME/.config/nvim/extras/vimwok-ide.png" "$icon"
+desktop-file-install --dir="$HOME/.local/share/applications" \
+  --set-key=Icon --set-value="$icon" "$HOME/.config/nvim/extras/nvim-ide.desktop"
 nvim-ide -p first.py second.py
 ```
 

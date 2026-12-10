@@ -1,6 +1,6 @@
 local M = {}
 function M.check()
-    vim.health.start("Neovim IDE")
+    vim.health.start("VimWok IDE")
     if vim.fn.has("nvim-0.11.3") == 1 then vim.health.ok("Neovim 0.11.3+") else vim.health.error("Neovim 0.11.3+ required") end
     for _, exe in ipairs({ "git", "rg" }) do
         if vim.fn.executable(exe) == 1 then vim.health.ok(exe .. " available") else vim.health.error(exe .. " missing") end

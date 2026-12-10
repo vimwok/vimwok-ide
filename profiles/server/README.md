@@ -1,4 +1,4 @@
-# nvim-ide Server
+# VimWok IDE Server
 
 [Українська](README.UK.md)
 
@@ -6,7 +6,7 @@ A console configuration for Neovim 0.10+ with a native file browser, search, tab
 
 ## Installation
 
-Run `./setup.sh` from the nvim-ide repository and select **Server**. With a compatible Neovim already installed, use these commands for offline installation, launch and subsequent updates.
+Run `./setup.sh` from the vimwok-ide repository and select **Server**. With a compatible Neovim already installed, use these commands for offline installation, launch and subsequent updates.
 
 ```sh
 ./setup.sh --profile server --offline

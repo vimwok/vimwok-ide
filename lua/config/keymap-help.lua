@@ -25,7 +25,7 @@ local current
 
 local labels = {
     en = {
-        title = "Neovim IDE · Keyboard reference",
+        title = "VimWok IDE · Keyboard reference",
         short_title = "Keys", footer = { "Filter", "Language", "Clear", "Close" },
         controls = "/ Filter  c Clear  e English  u Українська  [[ / ]] Sections  q Close",
         intro = "<leader> = Space · Keys are sequential; uppercase needs Shift · Enter never runs an action.",
@@ -37,10 +37,10 @@ local labels = {
         columns = "Key                             Mode     Description",
     },
     uk = {
-        title = "Neovim IDE · Довідка з клавіш",
+        title = "VimWok IDE · Довідка з клавіш",
         short_title = "Клавіші", footer = { "Фільтр", "Мова", "Очистити", "Закрити" },
         controls = "/ Фільтр  c Очистити  e English  u Українська  [[ / ]] Розділи  q Закрити",
-        intro = "<leader> = Пробіл · Клавіші натискаються послідовно; великі літери — із Shift · Enter не виконує дій.",
+        intro = "<leader> = Пробіл · Клавіші натискаються послідовно; великі літери - із Shift · Enter не виконує дій.",
         modes = "n Звичайний · x Виділення · o Очікування оператора · i Вставлення · s Вибір · t Термінал",
         scope = "Усі налаштовані глобальні клавіші, клавіші локальних меню й основні вбудовані; повний перелік: :help index.",
         layout = "Українська клавіатура: %s · Це розташування клавіш, а не мова описів.",
@@ -161,7 +161,7 @@ local function render(state)
     end
     if matched == 0 then append(""); append(text.empty, "WarningMsg") end
     lines[count_line] = string.format("%s: %d / %d · %s: %s", text.matches, matched, total,
-        text.filter, state.query ~= "" and state.query or "—")
+        text.filter, state.query ~= "" and state.query or "-")
     highlights[#highlights + 1] = { count_line - 1, 0, #lines[count_line], "Special" }
     -- Keep a blank top row and one column between the border and the text.
     for row, line in ipairs(lines) do

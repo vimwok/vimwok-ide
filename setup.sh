@@ -17,6 +17,7 @@ check=0
 sync=0
 assume_yes=0
 offline=0
+github_ssh=0
 interactive=0
 (($#)) || interactive=1
 
@@ -24,12 +25,15 @@ usage() {
     cat <<'EOF'
 Usage: setup.sh [--profile server|developer|custom]
                 [--add COMPONENTS] [--remove COMPONENTS] [--appname NAME]
-                [--theme SCHEME] [--dry-run | --check] [--sync] [--offline] [--bundle DIRECTORY]
+                [--theme SCHEME] [--dry-run | --check] [--sync]
+                [--offline | --bundle DIRECTORY | --github-ssh]
 Server installs the native console configuration. Dev and Custom use the desktop configuration.
 Components can be supplied as a comma-separated list.
 --yes approves the displayed system package installation for unattended use.
 --sync reads the selection from this app's profile.conf.
---bundle uses local package checkouts for development. The default uses the bundled packages.
+Online setup fetches public VimWok modules from GitHub.
+--github-ssh fetches all selected modules through GitHub SSH, including private ones.
+--offline uses the bundled modules. --bundle uses local package checkouts for development.
 EOF
 }
 
@@ -55,6 +59,7 @@ parse_options() {
             --sync) sync=1; shift ;;
             --yes) assume_yes=1; shift ;;
             --offline) offline=1; shift ;;
+            --github-ssh) github_ssh=1; shift ;;
             -h|--help) usage; exit 0 ;;
             *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
         esac
@@ -127,7 +132,7 @@ fi
 
 fail() { printf '%s\n' "$*" >&2; exit 2; }
 if [[ -n "$legacy_components" ]]; then
-    [[ -z "$profile$base$bundle$add$remove$theme" ]] && ((!sync && !offline)) || fail '--install accepts component options only.'
+    [[ -z "$profile$base$bundle$add$remove$theme" ]] && ((!sync && !offline && !github_ssh)) || fail '--install accepts component options only.'
     NVIM_SETUP_SOURCE=$root NVIM_SETUP_YES=$assume_yes exec "$BASH" "$root/setup.bash" "$@"
 fi
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
@@ -341,6 +346,20 @@ if [[ "$base" == developer ]]; then
     done < <(printf '%s\n' "${!known_plugins[@]}" | LC_ALL=C sort)
 fi
 assets=$root/packages
+declare -A package_tags=() package_commits=() package_visibility=() sources=()
+if [[ -z "$bundle" ]]; then
+    while read -r id tag revision visibility extra; do
+        [[ -n "$id" && "$id" != \#* ]] || continue
+        [[ "$id" =~ ^[a-z][a-z0-9-]*$ && "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ &&
+            "$revision" =~ ^[0-9a-f]{40}$ && ( "$visibility" == public || "$visibility" == private ) && -z "$extra" ]] \
+            || fail "Invalid package revision entry: $id"
+        [[ -z "${package_tags[$id]:-}" ]] || fail "Duplicate package revision entry: $id"
+        package_tags[$id]=$tag
+        package_commits[$id]=$revision
+        package_visibility[$id]=$visibility
+    done < "$assets/revisions"
+fi
+
 verify_asset() {
     local name=$1 expected actual
     expected=$(awk -v name="$name.tar.gz" '$2 == name { print $1 }' "$assets/SHA256SUMS")
@@ -349,10 +368,21 @@ verify_asset() {
     [[ "${actual%% *}" == "$expected" ]] || fail "Bundled package failed verification: $name"
 }
 
+package_digest() (
+    local checksum
+    cd -- "$1" || return
+    checksum=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum) || return
+    printf '%s\n' "${checksum%% *}"
+)
+
 for id in "${chosen_packages[@]}"; do
     if [[ -n "$bundle" ]]; then
-        [[ -d "$bundle/nvim-$id/lua" ]] || fail "Missing package nvim-$id in $bundle"
+        source=$bundle/vimwok-$id
+        if [[ ! -d "$source" && -d "$bundle/nvim-$id" ]]; then source=$bundle/nvim-$id; fi
+        [[ -d "$source/lua" ]] || fail "Missing package vimwok-$id in $bundle"
+        sources[$id]=$source
     else
+        [[ -n "${package_tags[$id]:-}" ]] || fail "No GitHub revision for vimwok-$id"
         verify_asset "$id"
     fi
 done
@@ -374,31 +404,66 @@ done
 if [[ "$base" == developer ]]; then
     mkdir -p -- "$stage/bin" "$stage/packages"
     cp -p -- "$root/bin/nvim-ide" "$stage/bin/"
-    cp -- "$assets/README.md" "$assets/catalog" "$stage/packages/"
+    cp -- "$assets/README.md" "$assets/catalog" "$assets/revisions" "$stage/packages/"
 fi
 cp -- "$root/lua/nvim_profile.lua" "$stage/lua/"
 {
     printf 'version=1\npackages=%s\n' "$(csv "${chosen_packages[@]}")"
     printf 'theme=%s\n' "$theme"
     release=$(sed -n 's/^local release_version = "\([^"]*\)".*/\1/p' "$root/lua/plugins/dashboard.lua")
-    printf 'product=nvim-ide\nrelease=%s\n' "$release"
+    printf 'product=vimwok-ide\nrelease=%s\n' "$release"
     printf 'skip_plugins=%s\n' "$(csv "${skipped_plugins[@]}")"
     for id in "${chosen_packages[@]}"; do
         package=$stage/pack/nvim-profile/opt/nvim-$id
         mkdir -p -- "$package"
         if [[ -n "$bundle" ]]; then
-            cp -- "$bundle/nvim-$id/README.md" "$package/"
+            source=${sources[$id]}
+            cp -- "$source/README.md" "$package/"
             for directory in lua colors licenses doc plugin; do
-                if [[ -d "$bundle/nvim-$id/$directory" ]]; then cp -R -- "$bundle/nvim-$id/$directory" "$package/"; fi
+                if [[ -d "$source/$directory" ]]; then cp -R -- "$source/$directory" "$package/"; fi
             done
         else
             tar -xzf "$assets/$id.tar.gz" -C "$package"
         fi
-        # Hash the actual runtime files, including local work that has no Git revision yet.
-        digest=$(cd -- "$package" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
-        printf 'package.%s=%s\n' "$id" "${digest%% *}"
+        digest=$(package_digest "$package")
+        printf 'package.%s=%s\n' "$id" "$digest"
+        if [[ -z "$bundle" ]]; then printf 'revision.%s=%s\n' "$id" "${package_commits[$id]}"; fi
     done
 } > "$stage/profile.lock"
+
+fetch_packages() {
+    command -v git >/dev/null || fail 'Online module installation requires Git.'
+    local cache=$work/github id tag revision url candidate installed expected actual directory
+    local -a paths=()
+    git init -q "$cache"
+    for id in "${chosen_packages[@]}"; do
+        tag=${package_tags[$id]}
+        if ((!github_ssh)) && [[ "${package_visibility[$id]}" == private ]]; then
+            printf 'Using the bundled vimwok-%s %s snapshot.\n' "$id" "$tag"
+            continue
+        fi
+        url="https://github.com/vimwok/vimwok-$id.git"
+        if ((github_ssh)); then url="git@github.com:vimwok/vimwok-$id.git"; fi
+        printf 'Fetching vimwok-%s %s from GitHub.\n' "$id" "$tag"
+        GIT_TERMINAL_PROMPT=0 git -C "$cache" fetch --quiet --depth=1 --no-tags "$url" "refs/tags/$tag" \
+            || fail "Could not fetch vimwok-$id $tag from GitHub."
+        revision=$(git -C "$cache" rev-parse 'FETCH_HEAD^{commit}')
+        [[ "$revision" == "${package_commits[$id]}" ]] || fail "GitHub revision mismatch for vimwok-$id $tag."
+        paths=(README.md lua)
+        for directory in colors licenses doc plugin; do
+            if git -C "$cache" cat-file -e "$revision:$directory" 2>/dev/null; then paths+=("$directory"); fi
+        done
+        candidate=$work/fetched-$id
+        mkdir -- "$candidate"
+        git -C "$cache" archive "$revision" -- "${paths[@]}" | tar -xf - -C "$candidate"
+        installed=$stage/pack/nvim-profile/opt/nvim-$id
+        expected=$(package_digest "$installed")
+        actual=$(package_digest "$candidate")
+        [[ "$expected" == "$actual" ]] || fail "GitHub and bundled files differ for vimwok-$id $tag."
+        mv -- "$installed" "$work/bundled-$id"
+        mv -- "$candidate" "$installed"
+    done
+}
 if ((interactive)); then
     declare -A recommended=()
     for id in "${chosen_packages[@]}"; do
@@ -419,7 +484,7 @@ if ((interactive)); then
     NVIM_SETUP_SOURCE=$stage "$BASH" "$backend" --appname "$app" --dependency-status "$(csv "${probe[@]}")" > "$work/status"
     options=()
     case "$profile" in developer) name=Dev ;; server) name=Server ;; custom) name=Custom ;; esac
-    prompt="$name · Required components:"
+    prompt="$name - Required components:"
     while IFS=$'\t' read -r id status label; do
         case "$status" in
             OK) status=installed ;;
@@ -464,5 +529,6 @@ if ((!dry && !check)); then
         assume_yes=1
     fi
     if [[ -z "$lock" ]]; then lock_install "$target"; fi
+    if ((!offline)) && [[ -z "$bundle" ]]; then fetch_packages; fi
 fi
 NVIM_SETUP_YES=$assume_yes NVIM_SETUP_SOURCE=$stage NVIM_PROFILE_OFFLINE=$offline "$BASH" "$backend" "${args[@]}"

@@ -1,8 +1,8 @@
-# Set up Neovim IDE on Debian
+# Set up VimWok IDE on Debian
 
 [Українська](SETUP_DEBIAN.UK.md) · [Editor configuration and keys](README.md)
 
-This guide takes a Debian 13 (trixie) desktop from a terminal to Neovim IDE:
+This guide takes a Debian 13 (trixie) desktop from a terminal to VimWok IDE:
 Neovim, fonts, configuration, language tools and an optional application-menu
 entry in its own terminal window. Commands use Bash and the default XDG paths.
 Use your own paths if you set `XDG_CONFIG_HOME` or other XDG variables. Run `sh`
@@ -151,8 +151,8 @@ can be used instead. Missing icons do not require reinstalling Neovim plugins.
 Clone the repository and use the developer profile. Set `--appname nvim` when replacing an existing default config. Setup installs the selected packages, restores external providers at their locked revisions and keeps the previous config as a backup. Sessions and undofiles stay in the application's data directories.
 
 ```sh
-git clone --branch master https://gitlab.com/orbisgloria/nvim-ide.git
-cd nvim-ide
+git clone --branch master https://github.com/vimwok/vimwok-ide.git
+cd vimwok-ide
 bash setup.sh --profile developer --appname nvim
 nvim
 ```
@@ -349,10 +349,11 @@ launcher path so the menu can find it:
 ```sh
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
 install -m 755 "$HOME/.config/nvim/bin/nvim-ide" "$HOME/.local/bin/nvim-ide"
-install -Dm644 "$HOME/.config/nvim/extras/nvim-ide.svg" \
-  "$HOME/.local/share/icons/hicolor/scalable/apps/nvim-ide.svg"
+icon="$HOME/.local/share/icons/hicolor/256x256/apps/vimwok-ide.png"
+install -Dm644 "$HOME/.config/nvim/extras/vimwok-ide.png" "$icon"
 desktop-file-install \
   --dir="$HOME/.local/share/applications" \
+  --set-key=Icon --set-value="$icon" \
   --set-key=Exec --set-value="\"$HOME/.local/bin/nvim-ide\" %F" \
   --set-key=TryExec --set-value="$HOME/.local/bin/nvim-ide" \
   "$HOME/.config/nvim/extras/nvim-ide.desktop"
@@ -360,7 +361,7 @@ update-desktop-database "$HOME/.local/share/applications"
 nvim-ide
 ```
 
-After logging back into the desktop, find **Neovim IDE** in the application menu
+After logging back into the desktop, find **VimWok IDE** in the application menu
 and pin it to the panel if desired. The launcher creates its own maximized
 Alacritty window with class `NVimIDE`; no wmctrl or separate GUI editor is needed.
 It runs the same configuration as terminal `nvim` and accepts its arguments:
@@ -380,12 +381,12 @@ printf '"%s"\n' "$HOME/.local/bin/nvim-ide"
 
 2. Open **System Settings → Keyboard → Shortcuts → Custom Shortcuts** and choose
    **Add custom shortcut**.
-3. Name it **Neovim IDE**. Paste the command from step 1, for example
+3. Name it **VimWok IDE**. Paste the command from step 1, for example
    `"/home/YOUR_USER/.local/bin/nvim-ide"`, then click **Add**.
 4. Select the new shortcut, double-click an **unassigned** entry under keyboard
    bindings, and press an unused combination, for example **Super+Shift+N**.
 5. Close Settings and press the combination. It should open the maximized IDE
-   window. Pin **Neovim IDE** from the application menu to the panel if desired.
+   window. Pin **VimWok IDE** from the application menu to the panel if desired.
 
 The OS shortcut launches the editor; it is independent of Neovim's leader keys.
 Use the full path rather than a bare `~` or `$HOME` in the shortcut command.

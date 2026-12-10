@@ -1,8 +1,8 @@
 # Package catalog
 
-Run `bash setup.sh` from the root of the nvim-ide checkout. It verifies and installs the module snapshots selected by the profile. Dev and Custom use the desktop configuration at the repository root. Server uses the native configuration in `profiles/server/`. The developer profile restores active third-party providers at the revisions in `lazy-lock.json`.
+Run `bash setup.sh` from the root of the vimwok-ide checkout. Online setup uses Git to fetch the tagged revisions in `revisions` and checks the installed files against the bundled snapshots. The bundled Mentor and Copilot modules let users install without access to the private repositories. With authorized GitHub SSH access, pass `--github-ssh` to fetch them directly. Dev and Custom use the desktop configuration at the repository root. Server uses the native configuration in `profiles/server/`. The developer profile restores active third-party providers at the revisions in `lazy-lock.json`.
 
-The catalog records each module's availability, preset defaults, local dependencies, third-party providers, and recommended tool groups. The interactive checklist combines recommendations from the selected modules and their module dependencies. Modules live in separate `nvim-<id>` repositories and expose Lua modules under `nvim_<id>` with underscores in place of hyphens. Install a module on Neovim's runtime path and see its repository README when composing another configuration. Modules can use a shared editor core, picker or another declared dependency.
+The catalog records each module's availability, preset defaults, local dependencies, third-party providers, and recommended tool groups. The interactive checklist combines recommendations from the selected modules and their module dependencies. Modules live in separate `vimwok-<id>` repositories and expose Lua modules such as `nvim_buffer_search`. Install a module on Neovim's runtime path and see its repository README when composing another configuration. Modules can use a shared editor core, picker or another declared dependency.
 
 The installed `profile.conf` holds the selection. To override default keys in the same app directory, create `local.lua`.
 
@@ -20,8 +20,8 @@ return {
 
 ## Local development
 
-With the module checkouts alongside nvim-ide, run `bin/build-package-bundles` to regenerate the deterministic archives and `SHA256SUMS`. Use `bash setup.sh --profile server --bundle .. --offline` to install directly from the local package checkouts, or omit `--bundle` to test the distribution a user receives.
+With the module checkouts alongside vimwok-ide, run `bin/build-package-bundles` to regenerate the deterministic archives and `SHA256SUMS`. Use `bash setup.sh --profile server --bundle .. --offline` to install directly from the local package checkouts, or use `bash setup.sh --profile server --offline` to test the bundled distribution.
 
-Run `sha256sum -c SHA256SUMS` in this directory to verify the snapshots. The installed `profile.lock` records the selected modules and their content hashes.
+Run `sha256sum -c SHA256SUMS` in this directory to verify the snapshots. The installed `profile.lock` records selected modules, their content hashes, and the release commits for official snapshots.
 
-Before building bundles, run `nvim -l bin/build-key-reference.lua` from nvim-ide to refresh both IDE references and the shortcut section of each module README from the Lua registries. Each installed module includes its README under `pack/nvim-profile/opt/nvim-<id>/`.
+Before building bundles, run `nvim -l bin/build-key-reference.lua` from vimwok-ide to refresh both IDE references and the shortcut section of each module README from the Lua registries. Each installed module includes its README under `pack/nvim-profile/opt/nvim-<id>/`.

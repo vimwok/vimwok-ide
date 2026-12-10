@@ -16,7 +16,8 @@ archive() {
 
 while read -r id _; do
     [[ -n "$id" && "$id" != \#* ]] || continue
-    source=$sources/nvim-$id
+    source=$sources/vimwok-$id
+    if [[ ! -d "$source" && -d "$sources/nvim-$id" ]]; then source=$sources/nvim-$id; fi
     dirs=(lua README.md)
     for name in colors licenses doc plugin; do
         if [[ -d "$source/$name" ]]; then dirs+=("$name"); fi
