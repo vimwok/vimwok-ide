@@ -46,6 +46,7 @@ if [[ "$PROFILE" == ide ]]; then
     LABEL[cpp]='C/C++: clangd and clang-format'
     LABEL[node]='Node.js 22+ (Copilot, Python, Web, Shell)'
     LABEL[terminal]='Alacritty, font profile and desktop launcher'
+    if [[ "$os" == Darwin ]]; then LABEL[terminal]='Desktop launcher for Terminal.app or existing Alacritty'; fi
     LABEL[clipboard]='Clipboard (wl-clipboard on Wayland, xclip on X11)'
     DEFAULT[plugins]=ON; DEFAULT[parsers]=ON
 fi
@@ -212,12 +213,12 @@ status() {
         web|shell) node_ok && all_tools "$1" ;;
         lua|go|rust|cpp) all_tools "$1" ;;
         terminal)
-            found alacritty && [[ -x "$HOME/.local/bin/$launcher_id" ]] || return 1
+            [[ -x "$HOME/.local/bin/$launcher_id" ]] || return 1
             if [[ "$os" == Darwin ]]; then
                 [[ -f "$launcher_app/Contents/Info.plist" ]]
             else
                 local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
-                [[ -f "$data_home/applications/$launcher_id.desktop"
+                found alacritty && [[ -f "$data_home/applications/$launcher_id.desktop"
                     && -f "$launcher_icon" ]]
             fi ;;
         clipboard)
@@ -236,7 +237,7 @@ state() {
         config) if [[ -e "$TARGET" ]]; then printf 'differs'; return; fi ;;
         plugins) if [[ -d "$DATA/lazy" ]]; then printf 'partial'; return; fi ;;
         python|web|lua|shell|go|rust|cpp) if any_tool "$1"; then printf 'partial'; return; fi ;;
-        terminal) if found alacritty; then printf 'partial'; return; fi ;;
+        terminal) if [[ "$os" == Darwin ]] || found alacritty; then printf 'partial'; return; fi ;;
         tmux) if found tmux; then printf 'partial'; return; fi ;;
         font) if available fc-list && fc-list : family | grep -qi 'nerd font'; then printf 'other'; return; fi ;;
     esac
@@ -380,7 +381,10 @@ if [[ "$PROFILE" == ide ]]; then
     if has go; then need go golang-go; need gofmt golang-go; fi
     if has rust; then need cargo cargo; need rustfmt rustfmt; fi
     if has cpp; then need clangd clangd; need clang-format clang-format; fi
-    if has terminal; then need alacritty alacritty; [[ "$os" == Darwin ]] || need desktop-file-validate desktop-file-utils; fi
+    if has terminal && [[ "$os" != Darwin ]]; then
+        need alacritty alacritty
+        need desktop-file-validate desktop-file-utils
+    fi
     if has clipboard && [[ "$os" != Darwin ]] && ! status clipboard; then
         if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then queue_package wl-clipboard; else queue_package xclip; fi
     fi
@@ -717,10 +721,16 @@ install_launcher() {
     local nvim alacritty
     local -a window_args=()
     nvim=$(command -v nvim)
-    alacritty=$(command -v alacritty)
-    if [[ "$os" != Darwin ]]; then window_args=(--class "$id"); fi
-    mkdir -p -- "$terminal_dir" "$HOME/.local/bin"
-    cat > "$work/alacritty.toml" <<EOF
+    if [[ "$os" == Darwin ]]; then
+        alacritty=$(command -v alacritty || true)
+    else
+        alacritty=$(command -v alacritty)
+        window_args=(--class "$id")
+    fi
+    mkdir -p -- "$HOME/.local/bin"
+    if [[ -n "$alacritty" ]]; then
+        mkdir -p -- "$terminal_dir"
+        cat > "$work/alacritty.toml" <<EOF
 [font]
 size = 13.0
 [font.normal]
@@ -733,12 +743,35 @@ style = "Bold"
 family = "$FONT"
 style = "Italic"
 EOF
+    fi
     {
         launcher_header "$nvim"
         printf 'if [[ ${1:-} == --terminal ]]; then shift; exec %q "$@"; fi\n' "$nvim"
-        printf 'exec %q --config-file %q' "$alacritty" "$terminal_config"
-        if (("${#window_args[@]}")); then printf ' %q' "${window_args[@]}"; fi
-        printf ' -o %q -e %q "$@"\n' 'window.startup_mode="Maximized"' "$nvim"
+        if [[ -n "$alacritty" ]]; then
+            printf 'exec %q --config-file %q' "$alacritty" "$terminal_config"
+            if (("${#window_args[@]}")); then printf ' %q' "${window_args[@]}"; fi
+            printf ' -o %q -e %q "$@"\n' 'window.startup_mode="Maximized"' "$nvim"
+        else
+            printf 'launcher=%q\n' "$launcher"
+            # A command file lets Terminal launch the editor with a TTY.
+            cat <<'BASH'
+set -e
+launch_dir=$(mktemp -d "${TMPDIR:-/tmp}/vimwok.XXXXXXXX")
+command_file=$launch_dir/VimWok-IDE.command
+trap 'rm -f "$command_file"; rmdir "$launch_dir"' EXIT
+{
+    printf '#!/bin/bash\n'
+    printf 'rm -f %q\nrmdir %q\n' "$command_file" "$launch_dir"
+    printf 'cd -- %q || exit\n' "$PWD"
+    printf 'exec %q --terminal' "$launcher"
+    if (($#)); then printf ' %q' "$@"; fi
+    printf '\n'
+} > "$command_file"
+chmod 700 "$command_file"
+open -b com.apple.Terminal "$command_file"
+trap - EXIT
+BASH
+        fi
     } > "$work/launcher"
     if [[ "$os" == Darwin ]]; then
         local app_dir=$launcher_app bundle="$work/$title.app"
@@ -783,7 +816,7 @@ EOF
         fi
         printf 'Application shortcut: %s\n' "$desktop"
     fi
-    if ! cmp -s "$work/alacritty.toml" "$terminal_config"; then
+    if [[ -n "$alacritty" ]] && ! cmp -s "$work/alacritty.toml" "$terminal_config"; then
         backup "$terminal_config"
         install -m 644 "$work/alacritty.toml" "$terminal_config"
     fi
@@ -803,4 +836,6 @@ else
 fi
 if [[ "$PROFILE" == ide ]] && has terminal; then install_launcher; fi
 printf '\nReady. Start with: %s\n' "$start"
-if has font && ! has terminal; then printf 'Select "%s", size 13, in your terminal profile.\n' "$FONT"; fi
+if has font && { ! has terminal || ! available alacritty; }; then
+    printf 'Select "%s", size 13, in your terminal profile.\n' "$FONT"
+fi
