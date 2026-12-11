@@ -159,7 +159,9 @@ editor_ok() {
     [[ -n "$version" ]] && version_ok "$version" "$MIN"
 }
 node_ok() {
-    available node && version_ok "$(node -p 'process.versions.node')" 22.0.0
+    local version
+    version=$({ "${1:-node}" -p 'process.versions.node'; } 2>/dev/null) || return 1
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && version_ok "$version" 22.0.0
 }
 python_venv_ok() {
     available python3 && python3 -c 'import ensurepip, venv' >/dev/null 2>&1
@@ -508,11 +510,17 @@ if needs_node; then
             *) printf 'Install Node.js 22+ for this architecture first.\n' >&2; exit 1 ;;
         esac
         prefix=$HOME/.local/opt/node-v24.22.1
-        if [[ ! -x "$prefix/bin/node" ]]; then
-            [[ ! -e "$prefix" ]] || { printf 'Incomplete installation: %s\n' "$prefix" >&2; exit 1; }
+        if ! node_ok "$prefix/bin/node"; then
             fetch "https://nodejs.org/dist/v24.22.1/node-v24.22.1-$platform.$extension" "$work/node.$extension" "$digest"
             tar -xf "$work/node.$extension" -C "$work"
-            mkdir -p "$HOME/.local/opt"; mv -- "$work/node-v24.22.1-$platform" "$prefix"
+            node_dir=$work/node-v24.22.1-$platform
+            if ! node_ok "$node_dir/bin/node"; then
+                printf 'The downloaded Node.js could not start on %s %s.\n' "$os" "$(uname -m)" >&2
+                exit 1
+            fi
+            mkdir -p "$HOME/.local/opt"
+            backup "$prefix"
+            mv -- "$node_dir" "$prefix"
         fi
         for executable in node npm npx; do link_user "$prefix/bin/$executable" "$executable"; done
     fi
