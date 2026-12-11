@@ -16,15 +16,15 @@ cd vimwok-ide
 bash setup.sh
 ```
 
-Run `./setup.sh` or `./setup.bash`. The first screen, **Profiles**, offers three choices. Online setup fetches public modules from GitHub at their pinned release revisions. It uses the bundled snapshots for Mentor and Copilot. Use `--github-ssh` to fetch all selected modules directly, including those private repositories, if your GitHub SSH account has access.
+Run `./setup.sh` or `./setup.bash`. The **PROFILES** menu offers three choices in any text terminal. Online setup fetches public modules from GitHub at their pinned release revisions. It uses bundled snapshots if you select AI Mentor or Copilot. Use `--github-ssh` to fetch all selected modules directly, including those private repositories, if your GitHub SSH account has access.
 
-- **Dev** installs the desktop configuration with all development modules.
+- **Dev** installs the desktop configuration with language tools, Git integration and other development modules.
 - **Server** installs the separate console configuration from `profiles/server/` for Neovim 0.10+. It works offline using native Neovim features and bundled server-compatible Lua modules.
-- **Custom** uses the same desktop configuration as Dev. Choose optional modules on the **Modules** screen or leave just the required core.
+- **Custom** uses the same desktop configuration as Dev. In **MODULES**, select features to add to the required core. Copilot and AI Mentor are available here as separate opt-in modules.
 
-Dev and Server open **Dependencies** directly. Custom opens it after module selection. Server commands and shortcuts are documented in `profiles/server/README.md`.
+Dev and Server open **DEPENDENCIES** directly. Custom opens it after module selection. Server commands and shortcuts are documented in `profiles/server/README.md`.
 
-The dependencies screen preselects tools recommended by the resolved modules and shows their detected status on this computer. For example, `syntax` selects parsers and `language-tools` selects language groups. Required components appear above the list. Confirming the plan also approves its listed system packages. Press Space to toggle an item and Enter to review the install plan. The text menu uses numbered choices. A command-line Custom install applies the same recommendations to newly selected modules. Use `--remove` to skip individual tool groups. Subsequent syncs keep the saved choices.
+**DEPENDENCIES** shows the detected status of tools and preselects those recommended for the selected modules. For example, `syntax` selects parsers and `language-tools` selects language groups. Type an item number and press Enter to toggle it. Press Enter on an empty line to continue, or type `q` to exit. Confirming the plan also approves its listed system packages. A command-line Custom install applies the same recommendations to newly selected modules. Use `--remove` to skip individual tool groups. Sync keeps saved choices available to that profile.
 
 `--check` reports the OS, version and component status. `--dry-run` prints the install plan and the command for missing system packages. Setup supports APT, DNF, pacman and Homebrew. On macOS, setup can install Homebrew and its Bash and coreutils prerequisites. For builds it opens Apple’s Command Line Tools installer when needed. Finish the Apple dialog to continue. Offline installation on macOS requires the Homebrew prerequisites to be present. Use `--yes` to approve system packages for unattended installs. On Linux sudo handles the administrator password.
 
@@ -35,14 +35,15 @@ bash setup.sh --profile developer --check
 bash setup.sh --profile developer --remove git-signs --add tmux --dry-run
 bash setup.sh --profile server --offline
 bash setup.sh --profile custom --add project-tree,buffer-search
+bash setup.sh --profile custom --add copilot,ai-mentor
 bash setup.sh --sync --appname nvim-ide
 ```
 
 Setup installs a terminal command for each profile in `~/.local/bin`. Run `vimwok` or `nvim-ide-cli` for the standard Dev profile, `nvim-ide-server` for Server or `nvim-ide-custom-cli` for Custom. Each accepts Neovim arguments, for example `vimwok README.md`. If setup prints an absolute path, use it in the current shell or open a new login shell to pick up the PATH update. Pass `--appname nvim` to update a default installation in place. Setup prompts before installing missing OS packages. Offline setup uses an existing compatible Neovim.
 
-After reviewing the install plan, leave **Backup** selected to keep the previous configuration in `<appname>.backup.<timestamp>.<pid>`. Clear it to keep the previous configuration only until setup succeeds. If startup validation fails, setup restores the previous directory.
+After **DEPENDENCIES**, use **BACKUP** to choose whether to keep the previous configuration in `<appname>.backup.<timestamp>.<pid>`. This option is selected by default. Type `1` and press Enter to toggle it, then press Enter on an empty line to review the **INSTALL PLAN**. Press Enter again to install or type `q` to cancel. If startup validation fails, setup restores the previous directory regardless of the backup choice.
 
-In a graphical session, Dev and Custom preselect **terminal** and **clipboard** on the **Dependencies** screen. The terminal component installs a font, a command in `~/.local/bin` and an application shortcut with its own icon. On Linux, it installs Alacritty and creates the shortcut in the XDG applications directory. On macOS, it creates the shortcut in `~/Applications` and opens Neovim in an existing Alacritty installation found on PATH or in the built-in Terminal app. With Terminal, select the installed Nerd Font in your Terminal profile if you want to use it. Each profile opens its own configuration. Use `--add terminal` to select it explicitly or `--remove terminal` to skip it. With no system clipboard provider, the copy and paste shortcuts use Neovim’s unnamed register.
+In a graphical session, Dev and Custom preselect **terminal** and **clipboard** on the **DEPENDENCIES** screen. The terminal component installs a font, a command in `~/.local/bin` and an application shortcut with its own icon. On Linux, it installs Alacritty and creates the shortcut in the XDG applications directory. On macOS, it creates the shortcut in `~/Applications` and opens Neovim in an existing Alacritty installation found on PATH or in the built-in Terminal app. With Terminal, select the installed Nerd Font in your Terminal profile if you want to use it. Each profile opens its own configuration. Use `--add terminal` to select it explicitly or `--remove terminal` to skip it. With no system clipboard provider, the copy and paste shortcuts use Neovim’s unnamed register.
 
 Run `--sync` after editing `profile.conf` in the installed app directory. Put user key overrides in `local.lua`. [Package catalog and development sources](packages/README.md)
 
@@ -725,11 +726,10 @@ current IDE tab with a save/discard/cancel prompt; `:Q!` discards its changes.
   unsaved-work protection, `q` closes the list.
 - Terminal: `Ctrl-\ Ctrl-n` returns to Normal mode. Run the same terminal mapping
   again to hide/show its buffer. Jobs are reused by working directory and task.
-- Copilot remains optional and disabled initially. `Space cpt` enables it;
+- When installed in Custom, Copilot is disabled initially. `Space cpt` enables it;
   `Space cpa` configures authentication. Insert-mode `Ctrl-g Ctrl-y` accepts,
   `Ctrl-g Ctrl-n`/`Ctrl-g Ctrl-p` cycle, `Ctrl-g Ctrl-e` dismisses suggestions.
-- The developer profile includes the `ai-mentor` module.
-  `Space mm` opens the right-hand chat.
+- With `ai-mentor` selected in Custom, `Space mm` opens the right-hand chat.
   From code, `Space mf` explains the enclosing function and its callers, while
   `Space ms` explains the symbol under the cursor. See the **Mentor** group
   in `Space h` for the other actions. In the preview, press `y` to send the

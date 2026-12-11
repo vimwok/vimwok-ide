@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Keep native character handling for terminal borders and paths, with English messages.
+# Keep native character handling for paths, with English messages.
 export LC_CTYPE="${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}"
 unset LC_ALL
 export LC_MESSAGES=C LANGUAGE=C
@@ -29,6 +29,7 @@ Usage: setup.sh [--profile server|developer|custom]
                 [--theme SCHEME] [--dry-run | --check] [--sync]
                 [--offline | --bundle DIRECTORY | --github-ssh]
 Server installs the native console configuration. Dev and Custom use the desktop configuration.
+Copilot and AI Mentor can be selected in Custom.
 Components can be supplied as a comma-separated list.
 --yes approves the displayed system package installation for unattended use.
 --sync reads the selection from this app's profile.conf.
@@ -186,7 +187,7 @@ if ((interactive)) && [[ "$profile" == custom ]]; then
         fi
         options+=("$id" "$description" OFF)
     done < "$root/packages/catalog"
-    picked=$(checklist 'Modules' "$core_count core modules are included. Select optional modules." "${options[@]}") || exit 0
+    picked=$(checklist 'MODULES' "$core_count core modules are included. Select optional modules." "${options[@]}") || exit 0
     for id in $picked; do
         add=${add:+$add,}$id
     done
@@ -219,14 +220,16 @@ saved_schema=${saved_schema:-1}
 [[ "$saved_schema" =~ ^[1-5]$ ]] || fail "Unsupported profile schema: $saved_schema"
 required=()
 packages=()
-declare -A selected=([editor]=1 [config]=1) removed=() recommended_tools=() dependencies=() upstream=()
+declare -A selected=([editor]=1 [config]=1) removed=() recommended_tools=() dependencies=() upstream=() custom_only=()
 while read -r id availability default introduced needs providers recommends description; do
     [[ -n "$id" && "$id" != \#* ]] || continue
-    [[ "$availability" == all || "$availability" == "$base" ]] || continue
+    # Record providers even when excluded so the plugin restore can skip them.
+    if [[ "$providers" != - ]]; then upstream[$id]=$providers; fi
+    if [[ "$availability" == custom ]]; then custom_only[$id]=1; fi
+    [[ "$availability" == all || "$availability" == "$base" || "$availability" == "$profile" ]] || continue
     recommended_tools[$id]=$recommends
     packages+=("$id")
     if [[ "$needs" != - ]]; then dependencies[$id]=$needs; fi
-    if [[ "$providers" != - ]]; then upstream[$id]=$providers; fi
     if [[ "$default" == required ]]; then
         required+=("$id")
         selected[$id]=1
@@ -249,19 +252,25 @@ change_selection() {
     [[ -z "$values" || "$values" =~ ^[a-z][a-z0-9-]*(,[a-z][a-z0-9-]*)*$ ]] || fail "Invalid component list: $values"
     IFS=, read -ra list <<< "$values"
     for id in "${list[@]}"; do
+        if [[ "$profile" != custom && -n "${custom_only[$id]:-}" ]]; then
+            case "$operation" in
+                restore|remove) continue ;;
+                *) fail "$id is only available with --profile custom." ;;
+            esac
+        fi
         [[ " ${packages[*]} ${tools[*]} " == *" $id "* ]] || fail "Unknown component for $base: $id"
-        if [[ "$operation" == add ]]; then
-            selected[$id]=1
-            unset 'removed[$id]'
-        else
+        if [[ "$operation" == remove ]]; then
             if [[ " ${required[*]} " == *" $id "* || "$id" == plugins ]]; then fail "$id is required by the profile."; fi
             unset 'selected[$id]'
             removed[$id]=1
+        else
+            selected[$id]=1
+            unset 'removed[$id]'
         fi
     done
 }
 if ((sync)); then
-    change_selection "$saved_packages" add
+    change_selection "$saved_packages" restore
     change_selection "$saved_tools" add
 fi
 if [[ "$profile" == developer ]] && ((!sync)); then
@@ -295,7 +304,7 @@ while ((changed)); do
                 changed=1
             fi
         done
-        # Match the wizard defaults for new desktop modules. Sync keeps the saved
+        # Match the menu defaults for new desktop modules. Sync keeps the saved
         # tool choices for modules that were already installed.
         if ((!interactive)) && [[ "$profile" == custom && -n "${recommended_tools[$id]:-}" ]] &&
             { ((!sync)) || [[ ",$saved_packages," != *",$id,"* ]]; }; then
@@ -335,13 +344,15 @@ declare -A used_plugins=() known_plugins=()
 legacy=(editor config)
 for id in "${packages[@]}"; do
     if [[ -n "${selected[$id]:-}" ]]; then chosen_packages+=("$id"); fi
-    providers=${upstream[$id]:-}
-    for plugin in ${providers//,/ }; do
-        known_plugins[$plugin]=1
-        if [[ -n "${selected[$id]:-}" ]]; then used_plugins[$plugin]=1; fi
-    done
 done
 if [[ "$base" == developer ]]; then
+    for id in "${!upstream[@]}"; do
+        providers=${upstream[$id]}
+        for plugin in ${providers//,/ }; do
+            known_plugins[$plugin]=1
+            if [[ -n "${selected[$id]:-}" ]]; then used_plugins[$plugin]=1; fi
+        done
+    done
     while IFS= read -r plugin; do
         if [[ -z "${used_plugins[$plugin]:-}" ]]; then skipped_plugins+=("$plugin"); fi
     done < <(printf '%s\n' "${!known_plugins[@]}" | LC_ALL=C sort)
@@ -501,8 +512,8 @@ if ((interactive)); then
             [[ -n "${recommended[$id]:-}" || -n "${selected[$id]:-}" ]]; then flag=ON; fi
         options+=("$id" "[$status] $label" "$flag")
     done < "$work/status"
-    prompt+=$'\nRecommended tools are preselected. Review the install plan next.'
-    picked=$(checklist 'Dependencies' "$prompt" "${options[@]}") || exit 0
+    prompt+=$'\nRecommended tools are preselected. Choose backup options next.'
+    picked=$(checklist 'DEPENDENCIES' "$prompt" "${options[@]}") || exit 0
     for id in "${tools[@]}"; do [[ "$id" == plugins ]] || unset 'selected[$id]'; done
     for id in $picked; do selected[$id]=1; done
     if [[ -n "${selected[terminal]:-}" ]]; then selected[font]=1; fi
@@ -525,12 +536,15 @@ if ((check)); then args+=(--check); fi
 if ((dry)); then args+=(--dry-run); fi
 if ((!dry && !check)); then
     if ((interactive)); then
+        picked=$(checklist 'BACKUP' 'Choose what to keep after a successful installation.' \
+            Backup 'Keep a timestamped copy of the previous configuration' ON) || exit 0
+        if [[ "$picked" != Backup ]]; then keep_config_backup=0; fi
         {
             printf '%s' "$summary"
-            NVIM_SETUP_SOURCE=$stage "$BASH" "$backend" "${args[@]}" --dry-run
+            NVIM_SETUP_KEEP_CONFIG_BACKUP=$keep_config_backup NVIM_SETUP_SOURCE=$stage \
+                "$BASH" "$backend" "${args[@]}" --dry-run
         } > "$work/install-plan"
-        picked=$(review_install "$work/install-plan") || exit 0
-        if [[ "$picked" != Backup ]]; then keep_config_backup=0; fi
+        review_install "$work/install-plan" || exit 0
         assume_yes=1
     fi
     if [[ -z "$lock" ]]; then lock_install "$target"; fi

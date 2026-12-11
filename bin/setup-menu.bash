@@ -1,67 +1,66 @@
-# Interactive controls for the profile installer. The text version also works over SSH.
-menu_program=
-menu_buttons=()
-menu_width=$(tput cols 2>/dev/null || echo 0)
-menu_height=$(tput lines 2>/dev/null || echo 0)
-if [[ -t 1 && ${TERM:-dumb} != dumb ]] && ((menu_width >= 60 && menu_height >= 16)); then
-    for program in whiptail dialog; do
-        if command -v "$program" >/dev/null; then menu_program=$program; break; fi
-    done
-fi
+# Keep prompts on stderr so command substitutions capture selections only.
+redraw_menu() {
+    if [[ -t 2 && ${TERM:-dumb} != dumb ]] && tput clear >&2 2>/dev/null; then return; fi
+    printf '\n' >&2
+}
 
-case "$menu_program" in
-    whiptail) menu_buttons=(--ok-button Next --cancel-button Exit) ;;
-    dialog) menu_buttons=(--ok-label Next --cancel-label Exit) ;;
-esac
+print_heading() {
+    printf '%s\n%s\n\n' "$1" "${1//?/=}" >&2
+}
 
 choose_profile() {
     local answer
-    if [[ -n "$menu_program" ]]; then
-        local hide_tags=--notags
-        [[ "$menu_program" != dialog ]] || hide_tags=--no-tags
-        "$menu_program" "${menu_buttons[@]}" "$hide_tags" --title 'Profiles' --menu 'Choose a Neovim profile' 0 0 3 \
-            Dev    '  Dev     All development modules  ' \
-            Server '  Server  Lightweight terminal editor  ' \
-            Custom '  Custom  Select desktop modules  ' 3>&1 1>&2 2>&3
-    else
-        printf '\nProfiles\n  1. Dev\n  2. Server\n  3. Custom\n' >&2
-        while read -r -p 'Select a profile [1], or q to exit: ' answer; do
-            case "${answer:-1}" in
-                1) echo Dev; return ;;
-                2) echo Server; return ;;
-                3) echo Custom; return ;;
-                q) return 1 ;;
-            esac
-        done
-        return 1
-    fi
+    redraw_menu
+    printf '%s\n\n' 'VimWok IDE setup' >&2
+    print_heading 'PROFILES'
+    printf '%s\n' \
+        '  1. Dev     Language tools, Git integration and project navigation' \
+        '  2. Server  Lightweight editor for remote shells and local terminals' \
+        '  3. Custom  Choose modules, including optional Copilot and AI Mentor' '' >&2
+    while read -r -p 'Select a profile [1], or q to exit: ' answer; do
+        case "${answer:-1}" in
+            1) echo Dev; return ;;
+            2) echo Server; return ;;
+            3) echo Custom; return ;;
+            q|Q) return 1 ;;
+            *) printf 'Choose 1, 2, or 3.\n' >&2 ;;
+        esac
+    done
+    return 1
 }
 
 # Arguments after the prompt are triples: component ID, description and ON/OFF.
-# Only the selected IDs go to stdout so both interfaces feed the same resolver.
 checklist() {
     local title=$1 prompt=$2
     shift 2
-    if [[ -n "$menu_program" ]]; then
-        local rows=$(($# / 3))
-        if ((rows > menu_height - 14)); then rows=$((menu_height - 14)); fi
-        "$menu_program" "${menu_buttons[@]}" --title "$title" --separate-output --checklist "$prompt"$'\nSpace toggles an item. Enter continues.' \
-            0 0 "$rows" "$@" 3>&1 1>&2 2>&3
-        return
-    fi
     local -a ids=() labels=() flags=()
-    local i mark answer
+    local i mark answer count error=
     while (($#)); do ids+=("$1"); labels+=("$2"); flags+=("$3"); shift 3; done
     while true; do
-        printf '\n%s\n%s\n' "$title" "$prompt" >&2
+        redraw_menu
+        print_heading "$title"
+        printf '%s\n\n' "$prompt" >&2
+        count=0
         for i in "${!ids[@]}"; do
-            mark=' '; [[ "${flags[i]}" != ON ]] || mark=x
+            mark=' '
+            if [[ "${flags[i]}" == ON ]]; then
+                mark=x
+                count=$((count + 1))
+            fi
             printf '%2d [%s] %-18s %s\n' "$((i+1))" "$mark" "${ids[i]}" "${labels[i]}" >&2
         done
+        printf '\n%d of %d selected\n' "$count" "${#ids[@]}" >&2
+        if [[ -n "$error" ]]; then printf '%s\n' "$error" >&2; fi
         read -r -p 'Type a number to toggle, Enter to continue, or q to exit: ' answer || return 1
-        [[ -n "$answer" ]] || break
-        [[ "$answer" != q ]] || return 1
-        [[ "$answer" =~ ^[1-9][0-9]?$ ]] && ((answer <= ${#ids[@]})) || continue
+        case "$answer" in
+            '') break ;;
+            q|Q) return 1 ;;
+        esac
+        if [[ ! "$answer" =~ ^[1-9][0-9]?$ ]] || ((answer > ${#ids[@]})); then
+            error='Choose a number from the list.'
+            continue
+        fi
+        error=
         i=$((answer-1))
         if [[ "${flags[i]}" == ON ]]; then flags[i]=OFF; else flags[i]=ON; fi
     done
@@ -72,33 +71,17 @@ checklist() {
 
 review_install() {
     local plan=$1 answer
-    if [[ -n "$menu_program" ]]; then
-        local width=$((menu_width - 4)) height=$((menu_height - 4))
-        local -a review_buttons confirm_buttons
-        if ((width > 96)); then width=96; fi
-        if ((height > 24)); then height=24; fi
-        case "$menu_program" in
-            whiptail)
-                review_buttons=(--ok-button Next --scrolltext)
-                confirm_buttons=(--ok-button Install --cancel-button Cancel) ;;
-            dialog)
-                review_buttons=(--exit-label Next)
-                confirm_buttons=(--ok-label Install --cancel-label Cancel) ;;
-        esac
-        {
-            printf 'Use arrow keys to scroll. Tab moves to Next.\n\n'
-            fold -s -w "$((width - 6))" "$plan"
-        } > "$plan.wrapped" || return
-        "$menu_program" "${review_buttons[@]}" --title 'Install plan' --textbox "$plan.wrapped" "$height" "$width" >&2 || return
-        "$menu_program" "${confirm_buttons[@]}" --title 'Confirm installation' --separate-output --checklist \
-            'Install this profile and the listed dependencies?' 11 56 1 \
-            Backup 'Keep the previous configuration' ON 3>&1 1>&2 2>&3
-        return
-    fi
-
+    redraw_menu
+    print_heading 'INSTALL PLAN'
     cat -- "$plan" >&2 || return
-    read -r -p 'Install this profile and the listed dependencies? [Y/n] ' answer || return 1
-    case "$answer" in ''|[Yy]*) ;; *) return 1 ;; esac
-    read -r -p 'Keep a backup of the previous configuration? [Y/n] ' answer || return 1
-    case "$answer" in ''|[Yy]*) printf 'Backup\n' ;; [Nn]*) ;; *) return 1 ;; esac
+    printf '\n' >&2
+    print_heading 'CONFIRM INSTALLATION'
+    printf '%s\n\n' 'Starting the install also approves any system packages listed above.' >&2
+    while read -r -p 'Press Enter to install, or q to cancel: ' answer; do
+        case "$answer" in
+            '') return 0 ;;
+            q|Q) return 1 ;;
+        esac
+    done
+    return 1
 }

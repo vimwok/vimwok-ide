@@ -30,7 +30,7 @@ FONT='UbuntuMono Nerd Font'
 declare -a IDS=(editor config)
 declare -A LABEL=() DEFAULT=() CHOSEN=()
 LABEL[editor]='Compatible Neovim (keeps a compatible version)'
-LABEL[config]='Editor configuration (backs up the existing one)'
+LABEL[config]='Editor configuration'
 DEFAULT[editor]=ON; DEFAULT[config]=ON
 if [[ "$PROFILE" == ide && -z "${SSH_CONNECTION:-}" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then DEFAULT[font]=ON; fi
 PARSERS=(python javascript typescript tsx vue go c cpp dockerfile bash markdown markdown_inline gitignore htmldjango lua json yaml html css scss rst toml vim vimdoc)
@@ -45,7 +45,7 @@ if [[ "$PROFILE" == ide ]]; then
     LABEL[go]='Go: Go toolchain, gofmt and gopls'
     LABEL[rust]='Rust: Cargo and rustfmt'
     LABEL[cpp]='C/C++: clangd and clang-format'
-    LABEL[node]='Node.js 22+ (Copilot, Python, Web, Shell)'
+    LABEL[node]='Node.js 22+ runtime'
     LABEL[terminal]='Alacritty, font profile and desktop launcher'
     if [[ "$os" == Darwin ]]; then LABEL[terminal]='Desktop launcher for Terminal.app or existing Alacritty'; fi
     LABEL[clipboard]='Clipboard (wl-clipboard on Wayland, xclip on X11)'
@@ -59,7 +59,7 @@ LABEL[tmux]='tmux and optional true-colour configuration'
 usage() {
     cat <<EOF
 Usage: bash setup.bash [--check | --install id,id,...] [--dry-run] [--appname NAME]
-Without arguments: checklist (whiptail, or a plain terminal menu).
+Without arguments: plain terminal menu.
 --check       Inspect only; do not change files, packages or configuration.
 --install     Install this explicit selection without opening the menu.
 --dry-run     Show the selected plan without performing it.
@@ -267,49 +267,26 @@ printf 'Host: %s (%s), package manager: %s\n' "$host" "$(uname -m)" "$manager"
 if [[ "$MODE" == check ]]; then inspect; [[ -n "$SELECTION" ]] || exit 0; DRY=1; fi
 if [[ "$MODE" == menu ]]; then
     if [[ ! -t 0 ]]; then usage >&2; exit 2; fi
-    menu_columns=${COLUMNS:-$(tput cols 2>/dev/null || printf 80)}
-    menu_lines=${LINES:-$(tput lines 2>/dev/null || printf 24)}
-    [[ "$menu_columns" =~ ^[0-9]+$ ]] || menu_columns=80
-    [[ "$menu_lines" =~ ^[0-9]+$ ]] || menu_lines=24
-    if available whiptail && ((DRY == 0 && menu_columns >= 60 && menu_lines >= 16)); then
-        options=()
-        id_width=0; item_width=0
-        for id in "${IDS[@]}"; do
-            item="[$(state "$id")] ${LABEL[$id]}"
-            options+=("$id" "$item" "${DEFAULT[$id]:-OFF}")
-            if ((${#id} > id_width)); then id_width=${#id}; fi
-            if ((${#item} > item_width)); then item_width=${#item}; fi
+    for id in "${IDS[@]}"; do [[ "${DEFAULT[$id]:-OFF}" != ON ]] || CHOSEN[$id]=1; done
+    while true; do
+        if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then tput clear 2>/dev/null || true; fi
+        inspect
+        printf '\nCOMPONENTS\n==========\n\nToggle a number, i installs, q cancels.\n'
+        for i in "${!IDS[@]}"; do
+            id=${IDS[$i]}; marker=' '; [[ -z "${CHOSEN[$id]:-}" ]] || marker=x
+            printf '%2d [%s] %s\n' "$((i+1))" "$marker" "$id"
         done
-        # Fit the dialog to its longest row and the prompt instead of a fixed size.
-        dialog_width=$((id_width + item_width + 12))
-        if ((dialog_width < 67)); then dialog_width=67; fi
-        if ((dialog_width > menu_columns - 2)); then dialog_width=$((menu_columns - 2)); fi
-        list_height=${#IDS[@]}
-        if ((list_height > menu_lines - 10)); then list_height=$((menu_lines - 10)); fi
-        if ! SELECTION=$(whiptail --title "nvim-$PROFILE setup" --separate-output --checklist \
-            'Space marks components; Enter installs. Working tools are kept.' \
-            "$((list_height + 8))" "$dialog_width" "$list_height" "${options[@]}" 3>&1 1>&2 2>&3); then exit 0; fi
-    else
-        for id in "${IDS[@]}"; do [[ "${DEFAULT[$id]:-OFF}" != ON ]] || CHOSEN[$id]=1; done
-        while true; do
-            inspect
-            printf '\nSelection (toggle a number; i installs; q cancels):\n'
-            for i in "${!IDS[@]}"; do
-                id=${IDS[$i]}; marker=' '; [[ -z "${CHOSEN[$id]:-}" ]] || marker=x
-                printf '%2d [%s] %s\n' "$((i+1))" "$marker" "$id"
-            done
-            read -r answer || exit 0
-            case "$answer" in
-                q|Q) exit 0 ;;
-                i|I) break ;;
-                *) if [[ "$answer" =~ ^[0-9]+$ ]] && ((10#$answer >= 1 && 10#$answer <= ${#IDS[@]})); then
-                    id=${IDS[$((10#$answer-1))]}
-                    if [[ -n "${CHOSEN[$id]:-}" ]]; then unset 'CHOSEN[$id]'; else CHOSEN[$id]=1; fi
-                fi ;;
-            esac
-        done
-        SELECTION=$(printf '%s\n' "${!CHOSEN[@]}")
-    fi
+        read -r answer || exit 0
+        case "$answer" in
+            q|Q) exit 0 ;;
+            i|I) break ;;
+            *) if [[ "$answer" =~ ^[0-9]+$ ]] && ((10#$answer >= 1 && 10#$answer <= ${#IDS[@]})); then
+                id=${IDS[$((10#$answer-1))]}
+                if [[ -n "${CHOSEN[$id]:-}" ]]; then unset 'CHOSEN[$id]'; else CHOSEN[$id]=1; fi
+            fi ;;
+        esac
+    done
+    SELECTION=$(printf '%s\n' "${!CHOSEN[@]}")
 fi
 for id in ${SELECTION//,/ }; do
     [[ " ${IDS[*]} " == *" $id "* ]] || { printf 'Unknown component: %s\n' "$id" >&2; exit 2; }
@@ -340,7 +317,7 @@ done
 if [[ "$keep_config_backup" == 0 ]]; then
     printf 'The previous configuration is kept until setup succeeds.\n'
 else
-    printf 'By default, setup keeps a timestamped backup of the previous configuration.\n'
+    printf 'If a previous configuration exists, setup keeps a timestamped backup.\n'
 fi
 printf 'Incompatible plugin data and replaced user executables are backed up separately.\n'
 declare -a packages=()

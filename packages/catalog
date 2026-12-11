@@ -23,5 +23,5 @@ code-outline developer developer 4 editor-core,syntax aerial.nvim - Document sym
 document-view developer developer 4 editor-core,syntax render-markdown.nvim - Markdown and reStructuredText rendering
 diagnostics developer developer 4 editor-core trouble.nvim - Diagnostic lists and feature health
 jump developer developer 4 - flash.nvim - Jump to text and syntax nodes
-copilot developer developer 4 - copilot.vim node Copilot suggestions and account controls
-ai-mentor developer developer 5 - - - Mentor chat, code explanations and review
+copilot custom optional 4 - copilot.vim node Copilot suggestions and account controls
+ai-mentor custom optional 5 - - - Mentor chat, code explanations and review
