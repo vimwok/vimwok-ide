@@ -25,6 +25,7 @@ APP=nvim-ide-server
 MODE=menu
 SELECTION=
 DRY=0
+keep_config_backup=${NVIM_SETUP_KEEP_CONFIG_BACKUP:-1}
 FONT='UbuntuMono Nerd Font'
 declare -a IDS=(editor config)
 declare -A LABEL=() DEFAULT=() CHOSEN=()
@@ -336,7 +337,12 @@ for id in "${IDS[@]}"; do
         fi
     fi
 done
-printf 'Existing configuration, plugins of another configuration and replaced user executables get timestamped backups.\n'
+if [[ "$keep_config_backup" == 0 ]]; then
+    printf 'The previous configuration is kept until setup succeeds.\n'
+else
+    printf 'By default, setup keeps a timestamped backup of the previous configuration.\n'
+fi
+printf 'Incompatible plugin data and replaced user executables are backed up separately.\n'
 declare -a packages=()
 queue_package() {
     local pkg=$1
@@ -434,19 +440,22 @@ if [[ "${NVIM_PROFILE_OFFLINE:-0}" == 1 ]] && ! editor_ok; then
 fi
 work=$(mktemp -d)
 stamp=$(date +%Y%m%d-%H%M%S).$$
+config_backup=$TARGET.backup.$stamp
+if [[ "$keep_config_backup" == 0 ]]; then config_backup=$TARGET.rollback.$stamp; fi
+config_saved=0
 activated=0
 lazy_moved=0
 cleanup_setup() {
     local code=$?
-    if ((code != 0 && activated)) && [[ -f "$ROOT/profile.lock" ]]; then
-        mv -- "$TARGET" "$TARGET.failed.$stamp"
-        if [[ -e "$TARGET.backup.$stamp" || -L "$TARGET.backup.$stamp" ]]; then
-            mv -- "$TARGET.backup.$stamp" "$TARGET"
-        fi
+    if ((code != 0)) && { ((!activated)) || [[ -f "$ROOT/profile.lock" ]]; }; then
+        if ((activated)); then mv -- "$TARGET" "$TARGET.failed.$stamp"; fi
+        if ((config_saved)); then mv -- "$config_backup" "$TARGET"; fi
         if ((lazy_moved)); then
             if [[ -e "$DATA/lazy" ]]; then mv -- "$DATA/lazy" "$DATA/lazy.failed.$stamp"; fi
             mv -- "$DATA/lazy.backup.$stamp" "$DATA/lazy"
         fi
+    elif ((code == 0 && config_saved)) && [[ "$keep_config_backup" == 0 ]]; then
+        rm -rf -- "$config_backup"
     fi
     rm -rf -- "$work"
 }
@@ -563,13 +572,18 @@ if has config && ! config_ok; then
             backup "$DATA/lazy"
             lazy_moved=1
         fi
-        if [[ -e "$TARGET" || -L "$TARGET" ]]; then printf 'Previous configuration: %s\n' "$TARGET.backup.$stamp"; fi
-        backup "$TARGET"
-        if ! mv -- "$staging" "$TARGET"; then
-            [[ ! -e "$TARGET.backup.$stamp" && ! -L "$TARGET.backup.$stamp" ]] || mv -- "$TARGET.backup.$stamp" "$TARGET"
-            if ((lazy_moved)); then mv -- "$DATA/lazy.backup.$stamp" "$DATA/lazy"; fi
-            exit 1
+        if [[ -e "$TARGET" || -L "$TARGET" ]]; then
+            if [[ -e "$config_backup" || -L "$config_backup" ]]; then
+                printf 'Cannot save the previous configuration: %s already exists.\n' "$config_backup" >&2
+                exit 1
+            fi
+            mv -- "$TARGET" "$config_backup"
+            config_saved=1
+            if [[ "$keep_config_backup" != 0 ]]; then
+                printf 'Previous configuration: %s\n' "$config_backup"
+            fi
         fi
+        mv -- "$staging" "$TARGET"
         activated=1
     fi
 fi

@@ -69,3 +69,36 @@ checklist() {
         if [[ "${flags[i]}" == ON ]]; then printf '%s\n' "${ids[i]}"; fi
     done
 }
+
+review_install() {
+    local plan=$1 answer
+    if [[ -n "$menu_program" ]]; then
+        local width=$((menu_width - 4)) height=$((menu_height - 4))
+        local -a review_buttons confirm_buttons
+        if ((width > 96)); then width=96; fi
+        if ((height > 24)); then height=24; fi
+        case "$menu_program" in
+            whiptail)
+                review_buttons=(--ok-button Next --scrolltext)
+                confirm_buttons=(--ok-button Install --cancel-button Cancel) ;;
+            dialog)
+                review_buttons=(--exit-label Next)
+                confirm_buttons=(--ok-label Install --cancel-label Cancel) ;;
+        esac
+        {
+            printf 'Use arrow keys to scroll. Tab moves to Next.\n\n'
+            fold -s -w "$((width - 6))" "$plan"
+        } > "$plan.wrapped" || return
+        "$menu_program" "${review_buttons[@]}" --title 'Install plan' --textbox "$plan.wrapped" "$height" "$width" >&2 || return
+        "$menu_program" "${confirm_buttons[@]}" --title 'Confirm installation' --separate-output --checklist \
+            'Install this profile and the listed dependencies?' 11 56 1 \
+            Backup 'Keep the previous configuration' ON 3>&1 1>&2 2>&3
+        return
+    fi
+
+    cat -- "$plan" >&2 || return
+    read -r -p 'Install this profile and the listed dependencies? [Y/n] ' answer || return 1
+    case "$answer" in ''|[Yy]*) ;; *) return 1 ;; esac
+    read -r -p 'Keep a backup of the previous configuration? [Y/n] ' answer || return 1
+    case "$answer" in ''|[Yy]*) printf 'Backup\n' ;; [Nn]*) ;; *) return 1 ;; esac
+}

@@ -16,6 +16,7 @@ dry=0
 check=0
 sync=0
 assume_yes=0
+keep_config_backup=1
 offline=0
 github_ssh=0
 interactive=0
@@ -509,9 +510,10 @@ fi
 for id in "${tools[@]}"; do
     if [[ -n "${selected[$id]:-}" ]]; then chosen_tools+=("$id"); legacy+=("$id"); fi
 done
-printf 'Profile %s (%s) for %s\nPackages: %s\nTools: %s\n' \
+printf -v summary 'Profile %s (%s) for %s\nPackages: %s\nTools: %s\n' \
     "$profile" "$base" "$target" "${chosen_packages[*]}" "${chosen_tools[*]:-none}"
-if [[ -n "$theme" ]]; then printf 'Default skin: %s\n' "$theme"; fi
+if [[ -n "$theme" ]]; then printf -v summary '%sDefault skin: %s\n' "$summary" "$theme"; fi
+if ((!interactive)); then printf '%s' "$summary"; fi
 {
     printf 'schema=%s\nprofile=%s\nbase=%s\n' "$schema" "$profile" "$base"
     printf 'packages=%s\n' "$(csv "${chosen_packages[@]}")"
@@ -523,12 +525,16 @@ if ((check)); then args+=(--check); fi
 if ((dry)); then args+=(--dry-run); fi
 if ((!dry && !check)); then
     if ((interactive)); then
-        NVIM_SETUP_SOURCE=$stage "$BASH" "$backend" "${args[@]}" --dry-run
-        read -r -p 'Install this profile and the listed dependencies, backing up the existing configuration? [Y/n] ' answer || exit 0
-        case "$answer" in ''|[Yy]*) ;; *) exit 0 ;; esac
+        {
+            printf '%s' "$summary"
+            NVIM_SETUP_SOURCE=$stage "$BASH" "$backend" "${args[@]}" --dry-run
+        } > "$work/install-plan"
+        picked=$(review_install "$work/install-plan") || exit 0
+        if [[ "$picked" != Backup ]]; then keep_config_backup=0; fi
         assume_yes=1
     fi
     if [[ -z "$lock" ]]; then lock_install "$target"; fi
     if ((!offline)) && [[ -z "$bundle" ]]; then fetch_packages; fi
 fi
-NVIM_SETUP_YES=$assume_yes NVIM_SETUP_SOURCE=$stage NVIM_PROFILE_OFFLINE=$offline "$BASH" "$backend" "${args[@]}"
+NVIM_SETUP_YES=$assume_yes NVIM_SETUP_KEEP_CONFIG_BACKUP=$keep_config_backup \
+    NVIM_SETUP_SOURCE=$stage NVIM_PROFILE_OFFLINE=$offline "$BASH" "$backend" "${args[@]}"
