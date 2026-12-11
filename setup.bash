@@ -691,7 +691,7 @@ launcher_header() {
     done
 }
 install_console_command() {
-    local nvim command_path
+    local nvim command_path alias_path=$HOME/.local/bin/vimwok
     nvim=$(command -v nvim)
     case "$APP" in
         nvim-ide-server) start=nvim-ide-server; [[ "$PROFILE" != ide ]] || start=$APP-cli ;;
@@ -708,7 +708,16 @@ install_console_command() {
         backup "$command_path"
         install -m 755 "$work/console" "$command_path"
     fi
-    if [[ ":$CALLER_PATH:" != *":$HOME/.local/bin:"* ]]; then
+    if [[ "$APP" == nvim-ide && "$PROFILE" == ide ]]; then
+        if [[ ! -e "$alias_path" && ! -L "$alias_path" ]]; then
+            ln -s -- "$start" "$alias_path"
+        fi
+        if [[ -L "$alias_path" && "$alias_path" -ef "$command_path" ]]; then
+            start=vimwok
+            command_path=$alias_path
+        fi
+    fi
+    if [[ "$(PATH=$CALLER_PATH; command -v "$start" || true)" != "$command_path" ]]; then
         start=$(printf %q "$command_path")
     fi
 }

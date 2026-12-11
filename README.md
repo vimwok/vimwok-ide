@@ -38,7 +38,7 @@ bash setup.sh --profile custom --add project-tree,buffer-search
 bash setup.sh --sync --appname nvim-ide
 ```
 
-Setup installs a terminal command for each profile in `~/.local/bin`. Run `nvim-ide-cli` for Dev, `nvim-ide-server` for Server or `nvim-ide-custom-cli` for Custom. Each accepts Neovim arguments, for example `nvim-ide-server /etc/hosts`. Pass `--appname nvim` to update a default installation in place. Setup keeps a backup of the previous configuration and prompts before installing missing OS packages. Offline setup uses an existing compatible Neovim.
+Setup installs a terminal command for each profile in `~/.local/bin`. Run `vimwok` or `nvim-ide-cli` for the standard Dev profile, `nvim-ide-server` for Server or `nvim-ide-custom-cli` for Custom. Each accepts Neovim arguments, for example `vimwok README.md`. If setup prints an absolute path, use it in the current shell or open a new login shell to pick up the PATH update. Pass `--appname nvim` to update a default installation in place. Setup keeps a backup of the previous configuration and prompts before installing missing OS packages. Offline setup uses an existing compatible Neovim.
 
 When replacing a configuration, setup prints the path of the sibling backup directory `<appname>.backup.<timestamp>.<pid>`. If startup validation fails after replacement, setup restores the previous directory.
 
