@@ -39,30 +39,27 @@ return {
                                           width, truncate)
             local newVirtText = {}
             local foldedLines = endLnum - lnum
-            local prefix = "" --"󰞷  "
-
             local suffix = (" 󰁂  %d lines"):format(foldedLines)
             local sufWidth = vim.fn.strdisplaywidth(suffix)
-            local targetWidth = width - sufWidth -
-                vim.fn.strdisplaywidth(prefix)
+            if width <= sufWidth then
+                return { { truncate(suffix, math.max(0, width)), "FoldedSuffix" } }
+            end
+            local targetWidth = width - sufWidth
             local curWidth = 0
-
-            -- Prefix.
-            table.insert(newVirtText, {prefix, "FoldedPrefix"})
 
             for _, chunk in ipairs(virtText) do
                 local chunkText = chunk[1]
                 local chunkWidth = vim.fn.strdisplaywidth(chunkText)
 
-                if curWidth + chunkWidth < targetWidth then
+                if curWidth + chunkWidth <= targetWidth then
                     -- Use Folded group with background.
                     table.insert(newVirtText, {chunkText, "Folded"})
                     curWidth = curWidth + chunkWidth
                 else
-                    chunkText = truncate(chunkText, targetWidth - curWidth - 1)
-                    if chunkText ~= "" then
-                        table.insert(newVirtText,
-                            {chunkText .. "…", "Folded"})
+                    if curWidth < targetWidth then
+                        chunkText = truncate(chunkText, targetWidth - curWidth - 1) .. "…"
+                        table.insert(newVirtText, {chunkText, "Folded"})
+                        curWidth = curWidth + vim.fn.strdisplaywidth(chunkText)
                     end
                     break
                 end
@@ -72,8 +69,7 @@ return {
             table.insert(newVirtText, {suffix, "FoldedSuffix"})
 
             -- Use background to fill the rest of the width.
-            local fillWidth = width - curWidth -
-                vim.fn.strdisplaywidth(prefix) - sufWidth
+            local fillWidth = targetWidth - curWidth
             if fillWidth > 0 then
                 table.insert(newVirtText,
                     {string.rep(" ", fillWidth), "Folded"})

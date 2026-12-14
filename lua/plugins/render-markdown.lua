@@ -2,16 +2,30 @@
 -- Render Markdown directly inside Neovim without browser.
 
 local profile = package.loaded.nvim_profile
+local filetypes = { "markdown", "mentor-chat" }
 return {
     "MeanderingProgrammer/render-markdown.nvim",
     enabled = not profile or profile.enabled("document-view"),
     dependencies = { "nvim-treesitter/nvim-treesitter" },
-    ft = { "markdown", "mentor-chat" },
+    cmd = "RenderMarkdown",
     init = function()
         vim.treesitter.language.register("markdown", "mentor-chat")
+        -- Replaying every FileType hook runs the built-in Markdown ftplugins twice.
+        vim.api.nvim_create_autocmd("FileType", {
+            pattern = filetypes, once = true,
+            callback = function(args)
+                if vim.g.loaded_render_markdown then return end
+                require("lazy").load({ plugins = { "render-markdown.nvim" } })
+                if vim.g.loaded_render_markdown and vim.api.nvim_buf_is_loaded(args.buf) then
+                    vim.api.nvim_exec_autocmds("FileType", { group = "RenderMarkdown", buffer = args.buf, modeline = false })
+                end
+            end,
+        })
     end,
 
     opts = {
+        file_types = filetypes,
+        ignore = function(buf) return require("config.performance").is_large(buf) end,
         max_file_size = 1,
         enabled = false,             -- start in raw mode by default
         render_modes = { "n", "v" }, -- show in normal & visual mode

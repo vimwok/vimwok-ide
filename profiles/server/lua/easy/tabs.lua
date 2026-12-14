@@ -192,11 +192,13 @@ function M.setup()
     vim.api.nvim_create_autocmd("BufModifiedSet", {
         group = group,
         callback = function(args)
-            if not vim.bo[args.buf].modified or vim.g.nvim_easy_move_modified_tabs == false then return end
+            if vim.bo[args.buf].buftype ~= "" or not vim.bo[args.buf].modified
+                or vim.g.nvim_easy_move_modified_tabs == false then return end
             local tab = vim.api.nvim_get_current_tabpage()
             -- One scheduled callback when a buffer becomes dirty, not a timer per keystroke.
             vim.schedule(function()
-                if vim.api.nvim_get_current_tabpage() ~= tab then return end
+                if vim.api.nvim_get_current_tabpage() ~= tab or vim.api.nvim_get_current_buf() ~= args.buf
+                    or not vim.bo[args.buf].modified then return end
                 if #vim.api.nvim_list_tabpages() - vim.fn.tabpagenr() >= 3 then vim.cmd("tabmove") end
             end)
         end,

@@ -18,7 +18,9 @@ function M.setup(opts)
     product, release = lock.product, lock.release
     for _, id in ipairs(vim.split(lock.packages, ",", { trimempty = true })) do
         assert(id:match("^[a-z][a-z0-9-]*$"), "Invalid package in profile.lock")
-        vim.cmd.packadd({ args = { "nvim-" .. id }, bang = true })
+        -- lazy.nvim owns Mentor's command. Adding its plugin/ directory here
+        -- would replace the lazy command before the profile options are applied.
+        if id ~= "ai-mentor" then vim.cmd.packadd({ args = { "nvim-" .. id }, bang = true }) end
         selected[id] = true
     end
     native_defaults = require("nvim_shortcuts_manager").native_defaults()

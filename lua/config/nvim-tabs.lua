@@ -8,7 +8,8 @@ local function main_buffer(tab)
     local buf = vim.api.nvim_win_get_buf(win)
     for _, candidate in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
         local b = vim.api.nvim_win_get_buf(candidate)
-        if vim.bo[b].buftype == "" and vim.api.nvim_buf_get_name(b) ~= "" then return b end
+        if vim.api.nvim_win_get_config(candidate).relative == ""
+            and vim.bo[b].buftype == "" and vim.api.nvim_buf_get_name(b) ~= "" then return b end
     end
     return buf
 end
@@ -183,11 +184,13 @@ function M.setup()
     vim.api.nvim_create_autocmd("BufModifiedSet", {
         group = group,
         callback = function(args)
-            if not vim.bo[args.buf].modified or vim.g.nvim_ide_move_modified_tabs == false then return end
+            if vim.bo[args.buf].buftype ~= "" or not vim.bo[args.buf].modified
+                or vim.g.nvim_ide_move_modified_tabs == false then return end
             local tab = vim.api.nvim_get_current_tabpage()
             -- One scheduled callback when a buffer becomes dirty, not a timer per keystroke.
             vim.schedule(function()
-                if vim.api.nvim_get_current_tabpage() ~= tab then return end
+                if vim.api.nvim_get_current_tabpage() ~= tab or vim.api.nvim_get_current_buf() ~= args.buf
+                    or not vim.bo[args.buf].modified then return end
                 if #vim.api.nvim_list_tabpages() - vim.fn.tabpagenr() >= 3 then vim.cmd("tabmove") end
             end)
         end,

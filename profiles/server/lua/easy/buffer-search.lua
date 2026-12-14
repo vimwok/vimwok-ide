@@ -56,7 +56,7 @@ function M.open(replace)
             if vim.api.nvim_win_is_valid(state.windows[i]) then vim.api.nvim_win_close(state.windows[i], true) end
         end
         if return_focus and vim.api.nvim_win_is_valid(origin) then vim.api.nvim_set_current_win(origin) end
-        state.lines, state.matches = nil, nil
+        state.matches = nil
         if active == state then active = nil end
     end
     state.close = close
@@ -103,10 +103,14 @@ function M.open(replace)
             string.rep("─", state.width) }
         local visible = math.max(1, state.height - #lines)
         local first = math.max(1, math.min(state.index - math.floor(visible / 2), count - visible + 1))
-        local row_map, marks = {}, {}
+        local row_map, marks, visible_lines = {}, {}, {}
         for i = first, math.min(count, first + visible - 1) do
             local match = state.matches[i]
-            local line = state.lines[match.row]
+            local line = visible_lines[match.row]
+            if not line then
+                line = vim.api.nvim_buf_get_lines(source, match.row - 1, match.row, false)[1] or ""
+                visible_lines[match.row] = line
+            end
             local character = vim.fn.strchars(line:sub(1, match.first))
             local start = math.max(0, character - math.floor(state.width / 3))
             local snippet = vim.fn.strcharpart(line, start, math.max(1, state.width - 18))
@@ -137,23 +141,25 @@ function M.open(replace)
         end
         local query, tick = state.values[1], vim.api.nvim_buf_get_changedtick(source)
         if not force and query == state.query and tick == state.tick and not state.pending then return true end
-        if state.tick ~= tick or not state.lines then state.lines = vim.api.nvim_buf_get_lines(source, 0, -1, false) end
         state.query, state.tick, state.pending, state.message = query, tick, false, nil
         state.matches, state.index, state.truncated = {}, 0, false
         local position = anchor or state.anchor
-        local row = math.max(1, math.min(position[1], #state.lines))
-        position = { row, math.max(0, math.min(position[2], #state.lines[row])) }
+        local last_row = vim.api.nvim_buf_line_count(source)
+        local row = math.max(1, math.min(position[1], last_row))
+        local col = position[2]
+        if col > 0 then col = math.min(col, #vim.api.nvim_buf_get_lines(source, row - 1, row, false)[1]) end
+        position = { row, math.max(0, col) }
         if query ~= "" then
             state.pattern = pattern(query)
             local regex = vim.regex(state.pattern)
             local function collect(first_row, first_col, last_row, last_col)
                 for row = first_row, last_row do
                     local offset = row == first_row and first_col or 0
-                    local stop = row == last_row and last_col or #state.lines[row]
-                    while offset < stop do
-                        -- Native offsets avoid copying a long suffix for every match.
-                        local first, last = regex:match_line(source, row - 1, offset, stop)
-                        if not first then break end
+                    local stop = row == last_row and last_col
+                    while not stop or offset < stop do
+                        -- Search in Neovim and copy only the visible preview lines to Lua.
+                        local first, last = regex:match_line(source, row - 1, offset)
+                        if not first or last == 0 or (stop and offset + last > stop) then break end
                         if #state.matches == limit then state.truncated = true; return true end
                         state.matches[#state.matches + 1] = { row = row, first = offset + first, last = offset + last }
                         offset = offset + last
@@ -161,14 +167,13 @@ function M.open(replace)
                 end
                 return false
             end
-            local last_row = #state.lines
-            collect(1, 0, last_row, #state.lines[last_row])
+            collect(1, 0, last_row)
             local last = state.matches[#state.matches]
             if state.truncated and last and (position[1] > last.row
                 or (position[1] == last.row and position[2] > last.first)) then
                 -- Dense files still start near the cursor, outside the first preview page.
                 state.matches, state.truncated = {}, false
-                if not collect(position[1], position[2], last_row, #state.lines[last_row]) then
+                if not collect(position[1], position[2], last_row) then
                     collect(1, 0, position[1], position[2])
                 end
             end
@@ -216,9 +221,14 @@ function M.open(replace)
         if all then
             -- substitute() receives data, not an Ex command. Escape replacement metacharacters.
             local literal = replacement:gsub("[\\&~]", "\\%0")
-            for row, line in ipairs(state.lines) do
-                local result = vim.fn.substitute(line, state.pattern, literal, "g")
-                if result ~= line then changes[#changes + 1] = { row = row, text = result } end
+            -- The preview is capped. Include matches beyond it without retaining the whole file.
+            local count = vim.api.nvim_buf_line_count(source)
+            for start = 0, count - 1, 1000 do
+                local lines = vim.api.nvim_buf_get_lines(source, start, math.min(start + 1000, count), false)
+                for i, line in ipairs(lines) do
+                    local result = vim.fn.substitute(line, state.pattern, literal, "g")
+                    if result ~= line then changes[#changes + 1] = { row = start + i, text = result } end
+                end
             end
         end
         local anchor = { match.row, match.first + #replacement }

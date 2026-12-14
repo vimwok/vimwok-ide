@@ -1,9 +1,8 @@
 -- Native floating selectors shared by files, buffers, tabs and the key legend.
 if package.loaded.nvim_profile then return require("nvim_picker.native") end
 local M = {}
-local function matches(query, text)
-    text = vim.fn.tolower(text)
-    for word in vim.fn.tolower(query):gmatch("%S+") do
+local function matches(words, text)
+    for _, word in ipairs(words) do
         if not text:find(word, 1, true) then return false end
     end
     return true
@@ -64,17 +63,28 @@ function M.pick(items, opts, callback)
     state.close, state.win, state.results, state.input = close, win, results, input
     state.body, state.prompt = body, prompt
     M.active = state
+    -- A picker owns a snapshot. Filesystem lookups in format_item run once per item.
+    local labels, folded = {}, {}
     local function render()
         if state.closed then return end
         local line = vim.api.nvim_buf_get_lines(prompt, 0, 1, false)[1] or ""
         local query = line:sub(1, 2) == "> " and line:sub(3) or line
         if query ~= state.query then state.index = 1 end
         state.query, state.filtered = query, {}
-        local lines = {}
+        local lines, words = {}, {}
+        if not opts.match then
+            for word in vim.fn.tolower(query):gmatch("%S+") do words[#words + 1] = word end
+        end
         for i, item in ipairs(items) do
-            local text = opts.format_item and opts.format_item(item) or tostring(item)
-            local accepted = opts.match and opts.match(query, item, text)
-            if not opts.match then accepted = matches(query, text) end
+            local text = labels[i] or (opts.format_item and opts.format_item(item) or tostring(item))
+            labels[i] = text
+            local accepted = true
+            if opts.match then
+                accepted = opts.match(query, item, text)
+            elseif #words > 0 then
+                folded[i] = folded[i] or vim.fn.tolower(text)
+                accepted = matches(words, folded[i])
+            end
             if accepted then
                 state.filtered[#state.filtered + 1] = { item = item, index = i }
                 lines[#lines + 1] = text

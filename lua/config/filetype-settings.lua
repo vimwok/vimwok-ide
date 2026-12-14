@@ -41,6 +41,8 @@ function M.setup()
             settings.colorcolumn = line_width.column(buf)
         end
         if prose then settings.colorcolumn = "" end
+        -- A late FileType event must respect large-file mode, including long Markdown lines.
+        if vim.b[buf].large_file then settings.wrap = false end
         for name, value in pairs(settings) do vim.wo[win][name] = value end
         applied[win] = applied[win] or {}
         applied[win][buf] = ft

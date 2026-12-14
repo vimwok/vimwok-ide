@@ -2,6 +2,9 @@ if package.loaded.nvim_profile then return require("nvim_editor_core.safe_save")
 -- Saving must report real write errors and must never reload away unsaved text.
 local M = {}
 function M.write_buffer(buf, path)
+    -- A write hook can switch the current buffer or unload the one being saved.
+    if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+    if not vim.api.nvim_buf_is_loaded(buf) then return false, "Buffer is no longer loaded" end
     local written, endofline
     -- Capture after formatting hooks. Neovim can clear 'modified' after a
     -- BufWritePost hook changes the text, even though that text was not written.
@@ -13,7 +16,7 @@ function M.write_buffer(buf, path)
         vim.cmd("write" .. (path and (" " .. vim.fn.fnameescape(path)) or ""))
     end)
     pcall(vim.api.nvim_del_autocmd, handler)
-    if not vim.api.nvim_buf_is_valid(buf) then return false, tostring(err or "Buffer was removed by a write hook") end
+    if not vim.api.nvim_buf_is_loaded(buf) then return false, tostring(err or "Buffer was unloaded by a write hook") end
     if written and (endofline ~= vim.bo[buf].endofline
         or not vim.deep_equal(written, vim.api.nvim_buf_get_lines(buf, 0, -1, false))) then
         vim.bo[buf].modified = true

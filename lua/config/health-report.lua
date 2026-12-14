@@ -2,7 +2,7 @@ local profile = package.loaded.nvim_profile
 if profile and profile.enabled("diagnostics") then
     return { collect = function(buf)
         return require("nvim_diagnostics.report").collect(buf, {
-            tools = require("config.tools"), python = require("config.python-venv"),
+            enabled = profile.enabled, tools = require("config.tools"), python = require("config.python-venv"),
             web = profile.enabled("formatters") and require("config.web-formatting") or nil,
         })
     end }

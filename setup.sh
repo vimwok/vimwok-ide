@@ -419,6 +419,7 @@ if [[ "$base" == developer ]]; then
     cp -- "$assets/README.md" "$assets/catalog" "$assets/revisions" "$stage/packages/"
 fi
 cp -- "$root/lua/nvim_profile.lua" "$stage/lua/"
+if [[ "$base" == server ]]; then cp -R -- "$root/lua/nvim_profile" "$stage/lua/"; fi
 {
     printf 'version=1\npackages=%s\n' "$(csv "${chosen_packages[@]}")"
     printf 'theme=%s\n' "$theme"
@@ -439,7 +440,10 @@ cp -- "$root/lua/nvim_profile.lua" "$stage/lua/"
         fi
         digest=$(package_digest "$package")
         printf 'package.%s=%s\n' "$id" "$digest"
-        if [[ -z "$bundle" ]]; then printf 'revision.%s=%s\n' "$id" "${package_commits[$id]}"; fi
+        if [[ -z "$bundle" ]]; then
+            printf 'tag.%s=%s\n' "$id" "${package_tags[$id]}"
+            printf 'revision.%s=%s\n' "$id" "${package_commits[$id]}"
+        fi
     done
 } > "$stage/profile.lock"
 

@@ -9,7 +9,7 @@ project-tree all all 2 editor-core,picker nvim-tree.lua - File explorer and proj
 project-search all all 2 editor-core todo-comments.nvim rg Find files, grep and replace across a project
 terminal-tools all all 3 editor-core - - Terminal windows and project REPLs
 formatters all developer 3 editor-core - python,web,lua,shell,go,rust,cpp,ruff Format documents and sort Python imports
-language-tools developer developer 3 editor-core nvim-lspconfig,mason-lspconfig.nvim,schemastore.nvim,cmp-nvim-lsp python,web,lua,shell,go,cpp Language servers and Python environments
+language-tools developer developer 3 editor-core nvim-lspconfig,mason-lspconfig.nvim,schemastore.nvim python,web,lua,shell,go,cpp Language servers and Python environments
 skin-pack all all 1 editor-core tokyonight.nvim,gruvbox-material,kanagawa.nvim,nord.nvim,onedark.nvim - Color schemes and theme previews
 git-signs developer developer 1 editor-core gitsigns.nvim - Git hunks, diffs and blame
 start-screen all all 4 - dashboard-nvim - Startup dashboard

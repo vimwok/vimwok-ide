@@ -2,7 +2,7 @@
 -- Dashboard.
 
 -- Release version.
-local release_version = "v2.9.0"
+local release_version = "v2.10.0"
 local profile = package.loaded.nvim_profile
 
 return {

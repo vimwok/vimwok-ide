@@ -7,8 +7,15 @@ local function open(key, argv, direction)
     local cwd = vim.fn.getcwd()
     key = cwd .. ":" .. key
     local item = terminals[key]
-    if item and item.win and vim.api.nvim_win_is_valid(item.win) then
-        vim.api.nvim_win_close(item.win, true)
+    -- A user may have switched buffers in the original split.
+    if item and item.win and vim.api.nvim_win_is_valid(item.win)
+        and vim.api.nvim_win_get_buf(item.win) == item.buf then
+        if vim.fn.winnr("$") == 1 and vim.api.nvim_win_get_config(item.win).relative == ""
+            and #vim.api.nvim_list_tabpages() == 1 then
+            vim.api.nvim_win_call(item.win, function() vim.cmd("hide enew") end)
+        else
+            vim.api.nvim_win_hide(item.win)
+        end
         item.win = nil
         return
     end

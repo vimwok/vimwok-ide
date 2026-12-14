@@ -14,6 +14,8 @@ nvim-ide-server
 ./setup.sh --sync --appname nvim-ide-server --offline
 ```
 
+Run `:checkhealth nvim_profile` to compare installed VimWok modules with the versions in `profile.lock`. The check works offline.
+
 A new login shell picks up the profile command from `~/.local/bin`. Setup prints the full command for the current shell.
 
 To install over a previous Easy configuration in its existing directory, add `--appname nvim-easy` to the install command. Setup backs up the configuration before replacing it. Starting without a file opens the dashboard. Use `:Dashboard` to reopen it.

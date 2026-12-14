@@ -22,6 +22,6 @@ return {
 
 With the module checkouts alongside vimwok-ide, run `bin/build-package-bundles` to regenerate the deterministic archives and `SHA256SUMS`. Use `bash setup.sh --profile server --bundle .. --offline` to install directly from the local package checkouts, or use `bash setup.sh --profile server --offline` to test the bundled distribution.
 
-Run `sha256sum -c SHA256SUMS` in this directory to verify the snapshots. The installed `profile.lock` records selected modules, their content hashes, and the release commits for official snapshots.
+Run `sha256sum -c SHA256SUMS` in this directory to verify the snapshots. The installed `profile.lock` records selected modules, their content hashes, and the tags and commits of official snapshots. Each package stores its version in `lua/nvim_<id>/version.lua` (replace hyphens with underscores) or `lua/mentor/version.lua` for AI Mentor. Run `:checkhealth nvim_profile` in any installed profile to check for missing or mismatched versions without loading optional plugins. Local `--bundle` checkouts have no pinned tag.
 
 Before building bundles, run `nvim -l bin/build-key-reference.lua` from vimwok-ide to refresh both IDE references and the shortcut section of each module README from the Lua registries. Each installed module includes its README under `pack/nvim-profile/opt/nvim-<id>/`.

@@ -1,4 +1,4 @@
-# VimWok IDE 2.9.0
+# VimWok IDE 2.10.0
 
 [Українська](README.UK.md)
 
@@ -46,6 +46,8 @@ After **DEPENDENCIES**, use **BACKUP** to choose whether to keep the previous co
 In a graphical session, Dev and Custom preselect **terminal** and **clipboard** on the **DEPENDENCIES** screen. The terminal component installs a font, a command in `~/.local/bin` and an application shortcut with its own icon. On Linux, it installs Alacritty and creates the shortcut in the XDG applications directory. On macOS, it creates the shortcut in `~/Applications` and opens Neovim in an existing Alacritty installation found on PATH or in the built-in Terminal app. With Terminal, select the installed Nerd Font in your Terminal profile if you want to use it. Each profile opens its own configuration. Use `--add terminal` to select it explicitly or `--remove terminal` to skip it. With no system clipboard provider, the copy and paste shortcuts use Neovim’s unnamed register.
 
 Run `--sync` after editing `profile.conf` in the installed app directory. Put user key overrides in `local.lua`. [Package catalog and development sources](packages/README.md)
+
+Run `:checkhealth nvim_profile` to compare installed VimWok modules with the versions in `profile.lock`. The check works offline.
 
 ### Adding language support
 

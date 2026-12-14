@@ -15,9 +15,10 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
 
 function M.apply(entries, search, replacement, cwd)
     if search == "" then return { changed = 0, skipped = 0, swap_skipped = 0, errors = {} } end
-    local files = {}
+    local files, pattern = {}, vim.pesc(search)
     for _, entry in ipairs(entries) do
-        local path = vim.fs.normalize((entry.filename:sub(1, 1) == "/" and "" or cwd .. "/") .. entry.filename)
+        local path = vim.fs.normalize((entry.filename:sub(1, 1) == "/" and "" or cwd .. "/") .. entry.filename,
+            { expand_env = false })
         files[path] = files[path] or {}
         files[path][entry.lnum] = entry.text
     end
@@ -51,21 +52,21 @@ function M.apply(entries, search, replacement, cwd)
                         local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1]
                         -- The file may have changed on disk while the picker was open.
                         if line == expected then
-                            local text, count = line:gsub(vim.pesc(search), function() return replacement end)
-                            if count > 0 then updates[#updates + 1] = { row = row, text = text } end
+                            local text = line:gsub(pattern, function() return replacement end)
+                            if text ~= line then updates[#updates + 1] = { row = row, text = text } end
                         else result.skipped = result.skipped + 1 end
                     end
                     table.sort(updates, function(a, b) return a.row < b.row end)
                     -- List the buffer before editing: even an interrupted batch stays discoverable.
-                    if #updates > 0 then vim.bo[buf].buflisted = true; editing = true end
-                    for i, update in ipairs(updates) do
-                        vim.api.nvim_buf_call(buf, function()
-                            if i > 1 then vim.cmd("undojoin") end
-                            vim.api.nvim_buf_set_lines(buf, update.row - 1, update.row, false, { update.text })
-                        end)
-                    end
                     if #updates > 0 then
                         vim.bo[buf].buflisted = true
+                        editing = true
+                        vim.api.nvim_buf_call(buf, function()
+                            for i, update in ipairs(updates) do
+                                if i > 1 then vim.cmd("undojoin") end
+                                vim.api.nvim_buf_set_lines(buf, update.row - 1, update.row, false, { update.text })
+                            end
+                        end)
                         result.changed = result.changed + 1
                         counted = true
                     end

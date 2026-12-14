@@ -100,7 +100,7 @@ return {
             local e = vim.fn.getpos(".")
             if m == "v" then
                 if s[2] == e[2] then
-                    local n = math.abs(e[3] - s[3]) + 1
+                    local n = math.abs(vim.fn.charcol(".") - vim.fn.charcol("v")) + 1
                     return n .. " chars"
                 else
                     local n = math.abs(e[2] - s[2]) + 1
@@ -111,7 +111,7 @@ return {
                 return n .. " lines"
             else
                 local ln = math.abs(e[2] - s[2]) + 1
-                local cn = math.abs(e[3] - s[3]) + 1
+                local cn = math.abs(vim.fn.virtcol(".") - vim.fn.virtcol("v")) + 1
                 return ln .. "x" .. cn .. " block"
             end
         end

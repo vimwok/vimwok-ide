@@ -1,8 +1,9 @@
 local M = {}
 function M.is_large(buf)
-    buf = buf == 0 and vim.api.nvim_get_current_buf() or buf
-    local stat = vim.uv.fs_stat(vim.api.nvim_buf_get_name(buf))
-    return vim.api.nvim_buf_line_count(buf) > 100000 or (stat and stat.size > 2 * 1024 * 1024) or false
+    buf = buf or 0
+    if not vim.api.nvim_buf_is_loaded(buf) then return false end
+    local lines = vim.api.nvim_buf_line_count(buf)
+    return lines > 100000 or vim.api.nvim_buf_get_offset(buf, lines) > 2 * 1024 * 1024
 end
 function M.buffers()
     if package.loaded.nvim_profile then return require("nvim_smart_tabs.native_lists").buffers() end

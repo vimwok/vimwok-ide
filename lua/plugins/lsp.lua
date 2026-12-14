@@ -1,15 +1,17 @@
 -- Native LSP lifecycle: incremental changes, shared project clients and lazy filetypes.
 local profile = package.loaded.nvim_profile
+local completion = not profile or profile.enabled("completion")
 return {
     "neovim/nvim-lspconfig",
     enabled = not profile or profile.enabled("language-tools"),
     event = { "BufReadPre", "BufNewFile" },
     cmd = { "LanguageToolsInstall", "LspInstall", "LspUninstall" },
-    dependencies = { "hrsh7th/cmp-nvim-lsp" },
+    -- The bridge installs an InsertEnter handler that requires nvim-cmp.
+    dependencies = completion and { "hrsh7th/cmp-nvim-lsp" } or {},
     config = function()
         if profile then
             return require("nvim_language_tools").setup({
-                capabilities = require("cmp_nvim_lsp").default_capabilities(),
+                capabilities = completion and require("cmp_nvim_lsp").default_capabilities() or nil,
                 schemas = function() return require("schemastore").json.schemas() end,
                 load_installer = function()
                     require("lazy").load({ plugins = { "mason.nvim" } })

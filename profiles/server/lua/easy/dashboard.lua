@@ -18,6 +18,18 @@ if profile and not profile.enabled("project-search") then
 end
 local title = "VimWok IDE Server " .. require("easy.version")
 if profile then
+    -- Use the registered actions even if local.lua moved their default keys.
+    local actions = { f = "search.files", r = "search.recent", g = "search.project", n = "tabs.new" }
+    for _, button in ipairs(buttons) do
+        local id = actions[button[1]]
+        if id then
+            button[3] = function()
+                for _, entry in ipairs(require("keymaps").entries) do
+                    if entry.id == id then return profile.run(entry) end
+                end
+            end
+        end
+    end
     local dashboard = require("nvim_start_screen.native")
     return setmetatable({
         setup = function() dashboard.setup({ title = title, buttons = buttons }) end,
@@ -123,10 +135,10 @@ function M.render(win)
     for index, button in ipairs(buttons) do
         local row = top + first + index - 1
         rows[row] = button
-        local col = lines[row]:find("[", 1, true) - 1
+        local col = (lines[row]:find("[", 1, true) or 1) - 1
         vim.api.nvim_buf_set_extmark(M.buf, namespace, row - 1, col,
             { end_col = math.min(col + 3, #lines[row]), hl_group = "EasyDashboardKey" })
-        if button == selected then vim.api.nvim_win_set_cursor(win, { row, math.min(col + 1, #lines[row] - 1) }) end
+        if button == selected then vim.api.nvim_win_set_cursor(win, { row, math.min(col + 1, #lines[row]) }) end
     end
     layout = { buf = M.buf, width = width, height = height }
 end
@@ -157,9 +169,10 @@ function M.show(startup)
         local current = vim.api.nvim_win_get_cursor(0)[1]
         local first, last
         for row in pairs(rows) do first, last = math.min(first or row, row), math.max(last or row, row) end
+        if not first then return end
         local row = math.max(first, math.min(last, current + delta))
         local line = vim.api.nvim_buf_get_lines(M.buf, row - 1, row, false)[1]
-        local col = math.min(line:find("[", 1, true), #line - 1)
+        local col = math.min(line:find("[", 1, true) or 0, #line)
         vim.api.nvim_win_set_cursor(0, { row, col })
     end
     for _, key in ipairs({ "j", "<Down>" }) do vim.keymap.set("n", key, function() move(1) end, { buffer = M.buf }) end

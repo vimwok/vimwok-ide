@@ -22,7 +22,7 @@ local function collect(root, ignored)
             if not name then break end
             local path = dir .. "/" .. name
             if kind == "directory" and name ~= ".git" and (ignored or not skipped[name]) then pending[#pending + 1] = path
-            elseif kind == "file" then
+            elseif kind == "file" and name ~= ".git" then
                 files[#files + 1] = path
                 if #files >= 5000 then break end
             end
@@ -108,13 +108,23 @@ end
 function M.preview(entry)
     if not entry or entry.directory then return end
     local stat = vim.uv.fs_stat(entry.path)
-    if not stat or stat.size > 1024 * 1024 then vim.notify("Preview limited to files up to 1 MiB"); return end
+    -- Opening a named pipe for reading would block the editor.
+    if not stat or stat.type ~= "file" or stat.size > 1024 * 1024 then
+        vim.notify("Preview limited to regular files up to 1 MiB")
+        return
+    end
     local buf = vim.fn.bufnr(entry.path)
     local ok, lines = pcall(function()
         if buf >= 0 and vim.api.nvim_buf_is_loaded(buf) then return vim.api.nvim_buf_get_lines(buf, 0, 500, false) end
         return vim.fn.readfile(entry.path, "", 500)
     end)
     if not ok then vim.notify(tostring(lines), vim.log.levels.ERROR); return end
+    for _, line in ipairs(lines) do
+        if line:find("\n", 1, true) or line:find("\0", 1, true) then
+            vim.notify("Binary file preview is unavailable")
+            return
+        end
+    end
     require("easy.ui").text("Preview: " .. entry.name, lines)
 end
 function M.browser(dir, hidden)
