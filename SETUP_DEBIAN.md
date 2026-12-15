@@ -323,7 +323,7 @@ This is Alacritty's default profile, shared by its other windows too.
 
 ```toml
 [font]
-size = 13.0
+size = 14.0
 
 [font.normal]
 family = "UbuntuMono Nerd Font"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Inspect the host, choose components, and install only the selected ones.
+# Run under Bash even when started as `sh setup.sh` or `zsh setup.sh`.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ -z "${NVIM_SETUP_SOURCE:-}" && -f "$ROOT/setup.sh" ]]; then
@@ -248,7 +250,7 @@ state() {
 }
 inspect() {
     printf 'nvim-%s setup | config: %s\n' "$PROFILE" "$TARGET"
-    printf 'Recommended font: %s, size 13 (the local Alacritty/Kitty profile).\n' "$FONT"
+    printf 'Recommended font: %s, size 14 (the local Alacritty/Kitty profile).\n' "$FONT"
     [[ -z "${SSH_CONNECTION:-}" ]] || printf 'SSH: fonts belong on the client computer displaying this terminal.\n'
     local id
     for id in "${IDS[@]}"; do
@@ -303,14 +305,16 @@ if [[ "$PROFILE" == ide ]]; then
 fi
 if ((${#CHOSEN[@]} == 0)); then printf 'Nothing selected.\n'; exit 0; fi
 printf '\nInstall plan for %s:\n' "$TARGET"
+printf '  install: setup adds what is missing; present: setup only checks it.\n'
 for id in "${IDS[@]}"; do
     if has "$id"; then
-        marker=install; status "$id" && marker='already present / check'
-        printf '  [%s] %s: %s\n' "$marker" "$id" "${LABEL[$id]}"
+        # Equal-width markers and an id column keep the plan aligned.
+        marker=install; status "$id" && marker=present
+        printf '  [%s]  %-10s %s\n' "$marker" "$id" "${LABEL[$id]}"
         if [[ "$marker" == install ]]; then
             missing_tools=()
             while IFS= read -r tool; do found "$tool" || missing_tools+=("$tool"); done < <(tools_for "$id")
-            if ((${#missing_tools[@]})); then printf '    Missing: %s\n' "${missing_tools[*]}"; fi
+            if ((${#missing_tools[@]})); then printf '%24sMissing: %s\n' '' "${missing_tools[*]}"; fi
         fi
     fi
 done
@@ -740,7 +744,7 @@ install_launcher() {
         mkdir -p -- "$terminal_dir"
         cat > "$work/alacritty.toml" <<EOF
 [font]
-size = 13.0
+size = 14.0
 [font.normal]
 family = "$FONT"
 style = "Regular"
@@ -845,5 +849,5 @@ fi
 if [[ "$PROFILE" == ide ]] && has terminal; then install_launcher; fi
 printf '\nReady. Start with: %s\n' "$start"
 if has font && { ! has terminal || ! available alacritty; }; then
-    printf 'Select "%s", size 13, in your terminal profile.\n' "$FONT"
+    printf 'Select "%s", size 14, in your terminal profile.\n' "$FONT"
 fi

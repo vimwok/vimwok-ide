@@ -324,7 +324,7 @@ mkdir -p "$HOME/.config/alacritty"
 
 ```toml
 [font]
-size = 13.0
+size = 14.0
 
 [font.normal]
 family = "UbuntuMono Nerd Font"

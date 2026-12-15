@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Run under Bash even when started as `sh setup.sh` or `zsh setup.sh`.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -euo pipefail
 # Keep native character handling for paths, with English messages.
 export LC_CTYPE="${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}"
@@ -69,21 +71,41 @@ parse_options() {
 }
 parse_options "$@"
 
+# Going back in the menu restarts setup with the answers given so far.
+# Steps before the resumed one reuse their answers; the resumed step shows
+# them preselected.
+resume_step=-1
+resume_profile=${NVIM_SETUP_RESUME_PROFILE:-}
+resume_modules=${NVIM_SETUP_RESUME_MODULES-}
+resume_tools=${NVIM_SETUP_RESUME_TOOLS-}
+resume_backup=${NVIM_SETUP_RESUME_BACKUP:-1}
+case "${NVIM_SETUP_RESUME_STEP:-}" in
+    profile) resume_step=0 ;;
+    modules) resume_step=1 ;;
+    dependencies) resume_step=2 ;;
+    backup) resume_step=3 ;;
+esac
+have_resume_modules=${NVIM_SETUP_RESUME_MODULES+1}
+have_resume_tools=${NVIM_SETUP_RESUME_TOOLS+1}
+unset NVIM_SETUP_RESUME_STEP NVIM_SETUP_RESUME_PROFILE NVIM_SETUP_RESUME_MODULES NVIM_SETUP_RESUME_TOOLS NVIM_SETUP_RESUME_BACKUP
 if ((interactive)); then
     [[ -t 0 ]] || { usage >&2; exit 2; }
     source "$root/bin/setup-menu.bash"
-    # Reuse the first selection when macOS restarts setup under Homebrew Bash.
-    case "${NVIM_SETUP_RESUME_PROFILE:-}" in
-        developer|server|custom) profile=$NVIM_SETUP_RESUME_PROFILE ;;
-        *)
-            answer=$(choose_profile) || exit 0
-            case "$answer" in
-                Dev) profile=developer ;;
-                Server) profile=server ;;
-                Custom) profile=custom ;;
-                *) exit 2 ;;
-            esac ;;
-    esac
+    case "$resume_profile" in developer|server|custom) ;; *) resume_profile= ;; esac
+    if [[ -n "$resume_profile" ]] && ((resume_step != 0)); then
+        # Also reuses the first selection when macOS restarts setup under Homebrew Bash.
+        profile=$resume_profile
+    else
+        case "$resume_profile" in server) answer=Server ;; custom) answer=Custom ;; *) answer=Dev ;; esac
+        answer=$(choose_profile "$answer") || exit 0
+        case "$answer" in
+            Dev) profile=developer ;;
+            Server) profile=server ;;
+            Custom) profile=custom ;;
+            *) exit 2 ;;
+        esac
+    fi
+    if [[ "$profile" == custom ]]; then MENU_STEPS=(Profile Modules Dependencies Backup Review Install); fi
 fi
 
 # Apple ships Bash 3.2. Use the Homebrew tools for the same array, digest
@@ -147,6 +169,16 @@ cleanup() {
     if [[ -n "$lock" ]]; then rmdir -- "$lock"; fi
 }
 trap cleanup EXIT
+# Leave the menu: quit, or restart setup at an earlier step.
+menu_leave() {
+    local code=$1 step=$2
+    if ((code != MENU_BACK)); then exit 0; fi
+    cleanup
+    trap - EXIT
+    NVIM_SETUP_RESUME_STEP=$step NVIM_SETUP_RESUME_PROFILE=$profile \
+        NVIM_SETUP_RESUME_MODULES=$resume_modules NVIM_SETUP_RESUME_TOOLS=$resume_tools \
+        NVIM_SETUP_RESUME_BACKUP=$keep_config_backup exec "$BASH" "$root/setup.sh"
+}
 lock_install() {
     if ((dry || check)); then return; fi
     mkdir -p -- "$config_home"
@@ -178,6 +210,7 @@ fi
 if ((!sync)); then profile=${profile:-developer}; fi
 if ((interactive)) && [[ "$profile" == custom ]]; then
     options=()
+    offered=()
     core_count=0
     while read -r id scope preset introduced needs providers recommends description; do
         [[ -n "$id" && "$id" != \#* && "$scope" != server ]] || continue
@@ -185,11 +218,25 @@ if ((interactive)) && [[ "$profile" == custom ]]; then
             core_count=$((core_count + 1))
             continue
         fi
-        options+=("$id" "$description" OFF)
+        flag=OFF
+        if [[ -n "$have_resume_modules" && ",$resume_modules," == *",$id,"* ]]; then flag=ON; fi
+        options+=("$id" "$description" "$flag")
+        offered+=("$id")
     done < "$root/packages/catalog"
-    picked=$(checklist 'MODULES' "$core_count core modules are included. Select optional modules." "${options[@]}") || exit 0
+    if ((resume_step > 1)) && [[ -n "$have_resume_modules" ]]; then
+        picked=
+        for id in "${offered[@]}"; do
+            if [[ ",$resume_modules," == *",$id,"* ]]; then picked+=" $id"; fi
+        done
+    else
+        MENU_STEP=Modules
+        picked=$(checklist 'MODULES' "$core_count core modules are always included. Select the optional modules to add." \
+            "${options[@]}") || menu_leave $? profile
+    fi
+    resume_modules=
     for id in $picked; do
         add=${add:+$add,}$id
+        resume_modules=${resume_modules:+$resume_modules,}$id
     done
 fi
 preset_profile=$profile
@@ -497,10 +544,13 @@ if ((interactive)); then
         esac
         probe+=("$id")
     done
+    MENU_STEP=Dependencies
+    menu_busy DEPENDENCIES 'Checking which tools are already installed...'
     NVIM_SETUP_SOURCE=$stage "$BASH" "$backend" --appname "$app" --dependency-status "$(csv "${probe[@]}")" > "$work/status"
     options=()
+    offered=()
     case "$profile" in developer) name=Dev ;; server) name=Server ;; custom) name=Custom ;; esac
-    prompt="$name - Required components:"
+    included=
     while IFS=$'\t' read -r id status label; do
         case "$status" in
             OK) status=installed ;;
@@ -508,16 +558,36 @@ if ((interactive)); then
         esac
         if [[ "$id" == editor || "$id" == plugins || ( "$id" == rg && "$base" == developer ) ]]; then
             case "$id" in editor) label=Neovim ;; plugins) label=plugins ;; rg) label=rg ;; esac
-            prompt+=" $label [$status]"
+            included+="${included:+, }$label [$status]"
             continue
         fi
         flag=OFF
-        if [[ "$base" == developer ]] &&
+        if ((resume_step == 2)) && [[ -n "$have_resume_tools" ]]; then
+            if [[ ",$resume_tools," == *",$id,"* ]]; then flag=ON; fi
+        elif [[ "$base" == developer ]] &&
             [[ -n "${recommended[$id]:-}" || -n "${selected[$id]:-}" ]]; then flag=ON; fi
         options+=("$id" "[$status] $label" "$flag")
+        offered+=("$id")
     done < "$work/status"
-    prompt+=$'\nRecommended tools are preselected. Choose backup options next.'
-    picked=$(checklist 'DEPENDENCIES' "$prompt" "${options[@]}") || exit 0
+    prompt="$name always includes $included."
+    if [[ "$base" == developer ]]; then
+        prompt+=$'\nTools recommended for the selected modules are preselected. Setup installs only what is missing.'
+    else
+        prompt+=$'\nSelect optional tools. Setup installs only what is missing.'
+    fi
+    if ((resume_step > 2)) && [[ -n "$have_resume_tools" ]]; then
+        picked=
+        for id in "${offered[@]}"; do
+            if [[ ",$resume_tools," == *",$id,"* ]]; then picked+=" $id"; fi
+        done
+    else
+        back=profile
+        if [[ "$profile" == custom ]]; then back=modules; fi
+        MENU_STEP=Dependencies
+        picked=$(checklist 'DEPENDENCIES' "$prompt" "${options[@]}") || menu_leave $? "$back"
+    fi
+    resume_tools=
+    for id in $picked; do resume_tools=${resume_tools:+$resume_tools,}$id; done
     for id in "${tools[@]}"; do [[ "$id" == plugins ]] || unset 'selected[$id]'; done
     for id in $picked; do selected[$id]=1; done
     if [[ -n "${selected[terminal]:-}" ]]; then selected[font]=1; fi
@@ -540,19 +610,31 @@ if ((check)); then args+=(--check); fi
 if ((dry)); then args+=(--dry-run); fi
 if ((!dry && !check)); then
     if ((interactive)); then
-        picked=$(checklist 'BACKUP' 'Choose what to keep after a successful installation.' \
-            Backup 'Keep a timestamped copy of the previous configuration' ON) || exit 0
-        if [[ "$picked" != Backup ]]; then keep_config_backup=0; fi
+        answer=Keep
+        if ((resume_step == 3 && resume_backup == 0)); then answer=Remove; fi
+        MENU_STEP=Backup
+        picked=$(choose_one 'BACKUP' "Choose what happens to an existing configuration in $target after a successful installation. If the install fails, setup restores it either way." \
+            "$answer" \
+            Keep 'Keep a timestamped backup copy next to the new configuration' \
+            Remove 'Remove the previous configuration once the new one works') || menu_leave $? dependencies
+        keep_config_backup=1
+        if [[ "$picked" != Keep ]]; then keep_config_backup=0; fi
         {
             printf '%s' "$summary"
             NVIM_SETUP_KEEP_CONFIG_BACKUP=$keep_config_backup NVIM_SETUP_SOURCE=$stage \
                 "$BASH" "$backend" "${args[@]}" --dry-run
         } > "$work/install-plan"
-        review_install "$work/install-plan" || exit 0
+        MENU_STEP=Review
+        review_install "$work/install-plan" || menu_leave $? backup
         assume_yes=1
+        MENU_STEP=Install
+        menu_install_start
     fi
     if [[ -z "$lock" ]]; then lock_install "$target"; fi
     if ((!offline)) && [[ -z "$bundle" ]]; then fetch_packages; fi
 fi
+status=0
 NVIM_SETUP_YES=$assume_yes NVIM_SETUP_KEEP_CONFIG_BACKUP=$keep_config_backup \
-    NVIM_SETUP_SOURCE=$stage NVIM_PROFILE_OFFLINE=$offline "$BASH" "$backend" "${args[@]}"
+    NVIM_SETUP_SOURCE=$stage NVIM_PROFILE_OFFLINE=$offline "$BASH" "$backend" "${args[@]}" || status=$?
+if ((interactive && !dry && !check)); then menu_install_finish "$status"; fi
+exit "$status"
