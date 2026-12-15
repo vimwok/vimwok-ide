@@ -626,6 +626,29 @@ LUA
         run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
 fi
 if [[ "$PROFILE" == ide ]]; then
+    # Mason installs gopls with `go install`. A Go cache left by `sudo go ...`
+    # belongs to root and stops it, so use caches owned by this user instead.
+    go_cache_ok() {
+        local dir=$1 uid
+        uid=$(id -u)
+        if [[ -e "$dir" ]]; then
+            [[ -w "$dir" ]] && [[ -z "$(find "$dir" -maxdepth 3 -type d ! -user "$uid" -print -quit 2>/dev/null)" ]]
+        else
+            mkdir -p -- "$dir" 2>/dev/null
+        fi
+    }
+    go_caches() {
+        local name dir fallback
+        for name in GOMODCACHE GOCACHE; do
+            dir=$(go env "$name" 2>/dev/null) || continue
+            [[ -n "$dir" ]] && ! go_cache_ok "$dir" || continue
+            fallback=${XDG_CACHE_HOME:-$HOME/.cache}/$APP/go/$name
+            mkdir -p -- "$fallback"
+            go_env+=("$name=$fallback")
+            printf 'The Go cache %s is not writable by %s; gopls uses %s instead.\n' "$dir" "$(id -un)" "$fallback"
+            printf 'To repair it: sudo chown -R %s %q\n' "$(id -un)" "$dir"
+        done
+    }
     mason=()
     add_mason() { found "$2" || mason+=("$1"); }
     if has python; then
@@ -677,8 +700,13 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 if not ok then vim.api.nvim_err_writeln(err); vim.cmd("cquit 1") else vim.cmd("qa!") end
 LUA
-        NVIM_SETUP_MASON="${mason[*]}" NVIM_SETUP_SCRIPT="$work/mason.lua" \
-            run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
+        go_env=()
+        if [[ " ${mason[*]} " == *" gopls "* ]]; then go_caches; fi
+        (
+            for setting in ${go_env[@]+"${go_env[@]}"}; do export "$setting"; done
+            NVIM_SETUP_MASON="${mason[*]}" NVIM_SETUP_SCRIPT="$work/mason.lua" \
+                run_nvim '+lua dofile(vim.env.NVIM_SETUP_SCRIPT)'
+        )
     fi
 fi
 if [[ -f "$ROOT/profile.lock" ]]; then
